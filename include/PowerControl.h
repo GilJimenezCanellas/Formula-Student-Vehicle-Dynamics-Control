@@ -60,13 +60,13 @@ class PowerControl
         void frmotorCallback(const shrd_msgs::MotorOutput::ConstPtr &msg);
         void rlmotorCallback(const shrd_msgs::MotorOutput::ConstPtr &msg);
         void rrmotorCallback(const shrd_msgs::MotorOutput::ConstPtr &msg);
+        void motorsCallback(const shrd_msgs::MotorOutput::ConstPtr &msg, const int n_motor);
         void accuCallback(const el_msgs::Isabella::ConstPtr &msg);
 
         // Publish function
         void publish();
 
         // Functions
-        void motorsCallback(const shrd_msgs::MotorOutput::ConstPtr &msg, const int n_motor);
         void estimateEfficiency();
         void calculatePowerMax();
 };
