@@ -4,13 +4,9 @@
   <version>0.0.0</version>
   <description>The Traction Control package</description>
 
-
-  <maintainer email="enrique.donada@gmail.com">Enrique Donada</maintainer>
   <maintainer email="giljimenez009@gmail.com">Gil Jiménez</maintainer>
 
-
   <license>TODO</license>
-
 
   <buildtool_depend>catkin</buildtool_depend>
   <build_depend>roscpp</build_depend>
@@ -22,7 +18,7 @@
   <depend>shrd_msgs</depend>
   <depend>ctrl_msgs</depend>
   <depend>el_msgs</depend>
-
+  <depend>as_msgs</depend>
 
   <!-- The export tag contains other, unspecified, tags -->
   <export>

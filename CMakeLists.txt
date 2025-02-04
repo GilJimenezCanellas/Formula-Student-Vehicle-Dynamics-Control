@@ -3,7 +3,7 @@ project(traction_control)
 
 
 ## Compile as C++11, supported in ROS Kinetic and newer
-add_compile_options(-std=c++14)
+add_compile_options(-std=c++17)
 set(CMAKE_BUILD_TYPE "Release")
 
 ## Find catkin macros and libraries
@@ -15,6 +15,7 @@ find_package(catkin REQUIRED COMPONENTS
   shrd_msgs
   el_msgs
   ctrl_msgs
+  as_msgs
 )
 
 find_package(Eigen3 REQUIRED)
@@ -58,10 +59,7 @@ endif()
 include_directories(${catkin_INCLUDE_DIRS})
 
 add_executable(${PROJECT_NAME}  src/main.cpp
-                                src/TC.cpp
-                                src/modules/Trq_limit.cpp
-                                src/modules/Vel_limit.cpp
-                                src/utils/lut.cpp)
+                                src/TractionControl.cpp)
 
 target_link_libraries(${PROJECT_NAME} ${catkin_LIBRARIES})
 
