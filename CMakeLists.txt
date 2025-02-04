@@ -1,9 +1,8 @@
 cmake_minimum_required(VERSION 3.0.2)
 project(power_control)
 
-
 ## Compile as C++11, supported in ROS Kinetic and newer
-add_compile_options(-std=c++14)
+add_compile_options(-std=c++17)
 set(CMAKE_BUILD_TYPE "Release")
 
 ## Find catkin macros and libraries
@@ -59,9 +58,7 @@ endif()
 include_directories(${catkin_INCLUDE_DIRS})
 
 add_executable(${PROJECT_NAME}  src/main.cpp
-                                src/feedbck.cpp
-                                src/feedfwd.cpp
-                                src/utils/lut.cpp)
+                                src/PowerControl.cpp)
 
 target_link_libraries(${PROJECT_NAME} ${catkin_LIBRARIES})
 
