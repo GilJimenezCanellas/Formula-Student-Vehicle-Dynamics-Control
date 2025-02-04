@@ -1,0 +1,6 @@
+<launch>
+    <param name="regenerative_control/path" value="$(find regenerative_control)"/>
+
+    <node pkg="regenerative_control" type="regenerative_control" name="regenerative_control" output="screen">
+    </node>
+</launch>
