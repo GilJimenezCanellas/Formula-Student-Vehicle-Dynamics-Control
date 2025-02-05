@@ -14,11 +14,16 @@ void PowerControl::setup(ros::NodeHandle *nh)
 
     // Publishers, subscribers and timers
     mode_Sub = nh->subscribe<ctrl_msgs::ModeParameters>("/CTRL/ModeParameters", 10, &PowerControl::modeCallback, this);
-    dynamic_Sub = nh->subscribe<ctrl_msgs::Estimation>("/CTRL/Estimation/Dynamics", 10, &PowerControl::dynamicCallback, this);
-    flmotor_Sub = nh->subscribe<shrd_msgs::MotorOutput>("/EL/Inverter/FrontLeftMotor", 1, &PowerControl::flmotorCallback, this);
-    frmotor_Sub = nh->subscribe<shrd_msgs::MotorOutput>("/EL/Inverter/FrontRightMotor", 1, &PowerControl::frmotorCallback, this);
-    rlmotor_Sub = nh->subscribe<shrd_msgs::MotorOutput>("/EL/Inverter/RearLeftMotor", 1, &PowerControl::rlmotorCallback, this);
-    rrmotor_Sub = nh->subscribe<shrd_msgs::MotorOutput>("/EL/Inverter/RearRightMotor", 1, &PowerControl::rrmotorCallback, this);
+    dynamic_Sub =
+        nh->subscribe<ctrl_msgs::Estimation>("/CTRL/Estimation/Dynamics", 10, &PowerControl::dynamicCallback, this);
+    flmotor_Sub =
+        nh->subscribe<shrd_msgs::MotorOutput>("/EL/Inverter/FrontLeftMotor", 1, &PowerControl::flmotorCallback, this);
+    frmotor_Sub =
+        nh->subscribe<shrd_msgs::MotorOutput>("/EL/Inverter/FrontRightMotor", 1, &PowerControl::frmotorCallback, this);
+    rlmotor_Sub =
+        nh->subscribe<shrd_msgs::MotorOutput>("/EL/Inverter/RearLeftMotor", 1, &PowerControl::rlmotorCallback, this);
+    rrmotor_Sub =
+        nh->subscribe<shrd_msgs::MotorOutput>("/EL/Inverter/RearRightMotor", 1, &PowerControl::rrmotorCallback, this);
     accu_Sub = nh->subscribe<el_msgs::Isabella>("/EL/Accumulator/Isabella", 10, &PowerControl::accuCallback, this);
     PowerControl_Pub = nh->advertise<ctrl_msgs::PowerControl>("/CTRL/PowerControl", 10, true);
 
@@ -70,25 +75,13 @@ void PowerControl::dynamicCallback(const ctrl_msgs::Estimation::ConstPtr &msg)
     Fz_total = Fz_f + Fz_r;
 }
 
-void PowerControl::flmotorCallback(const shrd_msgs::MotorOutput::ConstPtr &msg)
-{
-    motorsCallback(msg, 0);
-}
+void PowerControl::flmotorCallback(const shrd_msgs::MotorOutput::ConstPtr &msg) { motorsCallback(msg, 0); }
 
-void PowerControl::frmotorCallback(const shrd_msgs::MotorOutput::ConstPtr &msg)
-{
-    motorsCallback(msg, 1);
-}
+void PowerControl::frmotorCallback(const shrd_msgs::MotorOutput::ConstPtr &msg) { motorsCallback(msg, 1); }
 
-void PowerControl::rlmotorCallback(const shrd_msgs::MotorOutput::ConstPtr &msg)
-{
-    motorsCallback(msg, 2);
-}
+void PowerControl::rlmotorCallback(const shrd_msgs::MotorOutput::ConstPtr &msg) { motorsCallback(msg, 2); }
 
-void PowerControl::rrmotorCallback(const shrd_msgs::MotorOutput::ConstPtr &msg)
-{
-    motorsCallback(msg, 3);
-}
+void PowerControl::rrmotorCallback(const shrd_msgs::MotorOutput::ConstPtr &msg) { motorsCallback(msg, 3); }
 
 void PowerControl::motorsCallback(const shrd_msgs::MotorOutput::ConstPtr &msg, const int n_motor)
 {
@@ -97,10 +90,7 @@ void PowerControl::motorsCallback(const shrd_msgs::MotorOutput::ConstPtr &msg, c
     Pow_motor[n_motor] = msg->actualPower;
 }
 
-void PowerControl::accuCallback(const el_msgs::Isabella::ConstPtr &msg)
-{
-    P_bat = msg->Voltage1 * msg->Current;
-}
+void PowerControl::accuCallback(const el_msgs::Isabella::ConstPtr &msg) { P_bat = msg->Voltage1 * msg->Current; }
 
 void PowerControl::estimateEfficiency()
 {
