@@ -22,9 +22,12 @@ void TractionControl::setup(ros::NodeHandle *nh)
     nh->param<double>("/CTRL/TC/D", D, 1.0);
 
     // Publishers, subscribers and timers
-    mode_Sub = nh->subscribe<ctrl_msgs::ModeParameters>("/CTRL/ModeParameters", 10, &TractionControl::modeCallback, this);
-    kinematic_Sub = nh->subscribe<ctrl_msgs::Estimation>("/CTRL/Estimation/Kinematics", 10, &TractionControl::kinematicCallback, this);
-    dynamic_Sub = nh->subscribe<ctrl_msgs::Estimation>("/CTRL/Estimation/Dynamics", 10, &TractionControl::dynamicCallback, this);
+    mode_Sub =
+        nh->subscribe<ctrl_msgs::ModeParameters>("/CTRL/ModeParameters", 10, &TractionControl::modeCallback, this);
+    kinematic_Sub = nh->subscribe<ctrl_msgs::Estimation>("/CTRL/Estimation/Kinematics", 10,
+                                                         &TractionControl::kinematicCallback, this);
+    dynamic_Sub =
+        nh->subscribe<ctrl_msgs::Estimation>("/CTRL/Estimation/Dynamics", 10, &TractionControl::dynamicCallback, this);
     TractionControl_Pub = nh->advertise<ctrl_msgs::TractionControl>("/CTRL/TractionControl", 10, true);
 
     calculationTimer = nh->createTimer(ros::Duration(freq), &TractionControl::calculationTimerCallback, this);
@@ -97,10 +100,7 @@ void TractionControl::dynamicCallback(const ctrl_msgs::Estimation::ConstPtr &msg
     Fz[3] = msg->rearRightFZ;
 }
 
-void TractionControl::calculateSRRef()
-{
-    desSR[wheel] = SR_Des + (2.5 * SR_factor) * SA[wheel] * SA[wheel];
-}
+void TractionControl::calculateSRRef() { desSR[wheel] = SR_Des + (2.5 * SR_factor) * SA[wheel] * SA[wheel]; }
 
 void TractionControl::calculateVelLimit()
 {

@@ -3,14 +3,14 @@
 #include "ros/ros.h"
 
 // Messages
+#include "ctrl_msgs/Estimation.h"
 #include "ctrl_msgs/ModeParameters.h"
 #include "ctrl_msgs/TractionControl.h"
-#include "ctrl_msgs/Estimation.h"
 
 // General includes
-#include <vector>
-#include <cmath>
 #include <algorithm>
+#include <cmath>
+#include <vector>
 
 using namespace std;
 
