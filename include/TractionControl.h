@@ -6,9 +6,6 @@
 #include "ctrl_msgs/ModeParameters.h"
 #include "ctrl_msgs/TractionControl.h"
 #include "ctrl_msgs/Estimation.h"
-#include "el_msgs/GeneralSensor.h"
-#include "as_msgs/CarCommands.h"
-#include "sensor_msgs/Imu.h"
 
 // General includes
 #include <vector>

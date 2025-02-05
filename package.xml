@@ -15,10 +15,7 @@
   <build_export_depend>rospy</build_export_depend>
   <exec_depend>roscpp</exec_depend>
   <exec_depend>rospy</exec_depend>
-  <depend>shrd_msgs</depend>
   <depend>ctrl_msgs</depend>
-  <depend>el_msgs</depend>
-  <depend>as_msgs</depend>
 
   <!-- The export tag contains other, unspecified, tags -->
   <export>

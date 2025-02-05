@@ -12,10 +12,7 @@ set(CMAKE_BUILD_TYPE "Release")
 find_package(catkin REQUIRED COMPONENTS
   roscpp
   std_msgs
-  shrd_msgs
-  el_msgs
   ctrl_msgs
-  as_msgs
 )
 
 find_package(Eigen3 REQUIRED)
