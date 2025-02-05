@@ -5,32 +5,32 @@ TractionControl::TractionControl() {}
 void TractionControl::setup(ros::NodeHandle *nh)
 {
     // Load parameters
-    nh->param<bool>("CTRL/AWD",                      awd,          true);
-	nh->param<bool>("/CTRL/TC/TrqEnable",            TrqEnable,    true);
-	nh->param<bool>("/CTRL/TC/VelEnable",            VelEnable,    false);
-    nh->param<double>("/CTRL/freq/TractionControl",  freq,         200.0);
-    nh->param<double>("/CTRL/TC/SR_Des",             SR_Des,       0.225);
-	nh->param<double>("/CTRL/TC/SR_factor",          SR_factor,    2.5);
-	nh->param<double>("/CTRL/TC/LowestMargin",       LowestMargin, 4.7);
-	nh->param<double>("/CTRL/TC/Kp",                 kp,           0);
-	nh->param<double>("/CTRL/TC/Ki",                 ki,           0);
-	nh->param<double>("/CTRL/TC/Ffwd_scale",         Ffwd_scale,   0.7);
-    nh->param<double>("/CTRL/vhcl/i",                i,            9.05);
-    nh->param<double>("/CTRL/vhcl/WheelRadius",      r,            0.2032);
-    nh->param<double>("/CTRL/TC/B",                  B,            0.1);
-    nh->param<double>("/CTRL/TC/C",                  C,            1.0);
-    nh->param<double>("/CTRL/TC/D",                  D,            1.0);
+    nh->param<bool>("CTRL/AWD", awd, true);
+    nh->param<bool>("/CTRL/TC/TrqEnable", TrqEnable, true);
+    nh->param<bool>("/CTRL/TC/VelEnable", VelEnable, false);
+    nh->param<double>("/CTRL/freq/TractionControl", freq, 200.0);
+    nh->param<double>("/CTRL/TC/SR_Des", SR_Des, 0.225);
+    nh->param<double>("/CTRL/TC/SR_factor", SR_factor, 2.5);
+    nh->param<double>("/CTRL/TC/LowestMargin", LowestMargin, 4.7);
+    nh->param<double>("/CTRL/TC/Kp", kp, 0);
+    nh->param<double>("/CTRL/TC/Ki", ki, 0);
+    nh->param<double>("/CTRL/TC/Ffwd_scale", Ffwd_scale, 0.7);
+    nh->param<double>("/CTRL/vhcl/i", i, 9.05);
+    nh->param<double>("/CTRL/vhcl/WheelRadius", r, 0.2032);
+    nh->param<double>("/CTRL/TC/B", B, 0.1);
+    nh->param<double>("/CTRL/TC/C", C, 1.0);
+    nh->param<double>("/CTRL/TC/D", D, 1.0);
 
     // Publishers, subscribers and timers
     mode_Sub = nh->subscribe<ctrl_msgs::ModeParameters>("/CTRL/ModeParameters", 10, &TractionControl::modeCallback, this);
     kinematic_Sub = nh->subscribe<ctrl_msgs::Estimation>("/CTRL/Estimation/Kinematics", 10, &TractionControl::kinematicCallback, this);
     dynamic_Sub = nh->subscribe<ctrl_msgs::Estimation>("/CTRL/Estimation/Dynamics", 10, &TractionControl::dynamicCallback, this);
     TractionControl_Pub = nh->advertise<ctrl_msgs::TractionControl>("/CTRL/TractionControl", 10, true);
-    
+
     calculationTimer = nh->createTimer(ros::Duration(freq), &TractionControl::calculationTimerCallback, this);
     calculationTimer.stop();
 
-    ts = 1/freq; // sample time
+    ts = 1 / freq;            // sample time
     n_motors = (awd) ? 4 : 2; // number of motors
     firstTime = true;
 
@@ -52,16 +52,17 @@ void TractionControl::calculationTimerCallback(const ros::TimerEvent &event)
         calculateVelLimit();
         calculateTrqLimit();
     }
+    publish();
 }
 
-void TractionControl::modeCallback(const ctrl_msgs::ModeParameters::ConstPtr& msg)
+void TractionControl::modeCallback(const ctrl_msgs::ModeParameters::ConstPtr &msg)
 {
     TCEnableMode = msg->TCEnableMode;
     desMaxVel = msg->desiredMaximumVelocity;
     desMaxTrq = msg->desiredMaximumTorque;
     n_motors = msg->motorOn;
-    maxMotorTrq = desMaxTrq/(i*n_motors);
-    if (firstTime) 
+    maxMotorTrq = desMaxTrq / (i * n_motors);
+    if (firstTime)
     {
         calculationTimer.start();
         firstTime = false;
@@ -98,18 +99,18 @@ void TractionControl::dynamicCallback(const ctrl_msgs::Estimation::ConstPtr &msg
 
 void TractionControl::calculateSRRef()
 {
-    desSR[wheel] = SR_Des + (2.5*SR_factor)*SA[wheel]*SA[wheel];
+    desSR[wheel] = SR_Des + (2.5 * SR_factor) * SA[wheel] * SA[wheel];
 }
 
 void TractionControl::calculateVelLimit()
 {
     if (TCEnableMode && VelEnable)
     {
-        offset[wheel] = (LowestMargin > vx[wheel]) ? - vx[wheel] + LowestMargin : 0.0;
-        double motor_vel = (vx[wheel] + offset[wheel])*i/r;
-        Vel_max[wheel] = min(motor_vel/(1 - desSR[wheel]), desMaxVel);
+        offset[wheel] = (LowestMargin > vx[wheel]) ? -vx[wheel] + LowestMargin : 0.0;
+        double motor_vel = (vx[wheel] + offset[wheel]) * i / r;
+        Vel_max[wheel] = min(motor_vel / (1 - desSR[wheel]), desMaxVel);
     }
-    else 
+    else
     {
         Vel_max[wheel] = desMaxVel;
     }
@@ -121,7 +122,7 @@ void TractionControl::calculateTrqLimit()
     {
         torqueControl();
         torqueFeedForward();
-        double maxTrq = (Trq_fb + Trq_ff)*i;
+        double maxTrq = (Trq_fb + Trq_ff) * i;
         Trq_max[wheel] = min(maxMotorTrq, maxTrq);
     }
     else
@@ -133,36 +134,36 @@ void TractionControl::calculateTrqLimit()
 void TractionControl::torqueControl()
 {
     error[wheel] = desSR[wheel] - SR[wheel];
-    integral[wheel] += error[wheel]*ts;
-    Trq_fb = kp*error[wheel] + ki*integral[wheel];
+    integral[wheel] += error[wheel] * ts;
+    Trq_fb = kp * error[wheel] + ki * integral[wheel];
 }
 
 void TractionControl::torqueFeedForward()
 {
-    double Fx = D*Fz[wheel]*sin(C*atan(B*desSR[wheel])); // o lut(Fz, desSR, SA)
-    Trq_ff = max(0.0, min(Ffwd_scale*Fx*r/i, maxMotorTrq));
+    double Fx = D * Fz[wheel] * sin(C * atan(B * desSR[wheel])); // o lut(Fz, desSR, SA)
+    Trq_ff = max(0.0, min(Ffwd_scale * Fx * r / i, maxMotorTrq));
 }
 
 void TractionControl::publish()
 {
     ctrl_msgs::TractionControl msg;
     msg.header.stamp = ros::Time::now();
-    msg.frontLeftMaxAngularVelocity  = Vel_max[0];
+    msg.frontLeftMaxAngularVelocity = Vel_max[0];
     msg.frontRightMaxAngularVelocity = Vel_max[1];
-    msg.rearLeftMaxAngularVelocity   = Vel_max[2];
-    msg.rearRightMaxAngularVelocity  = Vel_max[3];
+    msg.rearLeftMaxAngularVelocity = Vel_max[2];
+    msg.rearRightMaxAngularVelocity = Vel_max[3];
 
-    msg.frontLeftMaxTorque  = Trq_max[0];
+    msg.frontLeftMaxTorque = Trq_max[0];
     msg.frontRightMaxTorque = Trq_max[1];
-    msg.rearLeftMaxTorque   = Trq_max[2];
-    msg.rearRightMaxTorque  = Trq_max[3];
+    msg.rearLeftMaxTorque = Trq_max[2];
+    msg.rearRightMaxTorque = Trq_max[3];
 
     msg.optSRFL = desSR[0];
     msg.optSRFR = desSR[1];
     msg.optSRRL = desSR[2];
     msg.optSRRR = desSR[3];
 
-    msg.enableTorque   = TCEnableMode && TrqEnable;
+    msg.enableTorque = TCEnableMode && TrqEnable;
     msg.enableVelocity = TCEnableMode && VelEnable;
 
     TractionControl_Pub.publish(msg);
