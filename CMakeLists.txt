@@ -5,7 +5,7 @@ set(CMAKE_BUILD_TYPE "Release")
 
 find_package(catkin REQUIRED)
 
-add_compile_options(-std=c++11)
+add_compile_options(-std=c++17)
 # add_definitions(-D_GLIBCXX_USE_CXX11_ABI=0)
 
 find_package(catkin REQUIRED COMPONENTS
@@ -65,11 +65,7 @@ include_directories(
 )
 
 add_executable(${PROJECT_NAME}
-    src/utils/params.cpp
-    src/utils/lut.cpp
-    src/regenerate.cpp
-    src/modules/slip_controller.cpp
-    src/modules/intensity_controller.cpp
+    src/RegenerativeControl.cpp
     src/main.cpp)
 
 add_dependencies(${PROJECT_NAME} ctrl_msgs_generate_messages_cpp
