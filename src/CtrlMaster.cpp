@@ -80,6 +80,8 @@ void CtrlMaster::calculationTimerCallback(const ros::TimerEvent &event)
     enableSafety();      // fill torque_enable vector
     whatIsLimiting();    // determine what is limiting the torque
     selectTargets();     // select the targets for the motors (trq, vel, pow, genPow)
+    safetyLimitations(); // apply safety limitations
+    publish();           // publish the results
 }
 
 void CtrlMaster::modeCallback(const ctrl_msgs::ModeParameters::ConstPtr &msg)
@@ -234,9 +236,7 @@ void CtrlMaster::enableSafety()
 {
     bool enables_motors = ((enable_trq[0] && enable_trq[1]) || !awd) && enable_trq[2] && enable_trq[3];
     if (dv)
-    {
         enable_motor = enables_motors;
-    }
     else
     {
         if (enables_motors && !first_time_enable_motors)
@@ -319,7 +319,15 @@ void CtrlMaster::selectTargets()
         gen_pow[2] = 0.0;
         gen_pow[3] = 0.0;
     }
+}
 
+void CtrlMaster::safetyLimitations()
+{
+    // Apply limitations: positive and negative slope, ixt, soc, battery inverter and motor temperatures
+}
+
+void CtrlMaster::publish()
+{
     // Publish
     shrd_msgs::MotorInput msg;
     msg.header.stamp = ros::Time::now();
@@ -349,4 +357,6 @@ void CtrlMaster::selectTargets()
     rrmotor_Pub.publish(msg);
 
     // Publish Master
+    ctrl_msgs::Master msg_master;
+    msg_master.header.stamp = ros::Time::now();
 }

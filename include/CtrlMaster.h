@@ -95,5 +95,7 @@ public:
     void enableSafety();
     void whatIsLimiting();
     void selectTargets();
+    void safetyLimitations();
+    void publish();
 };
 #endif
