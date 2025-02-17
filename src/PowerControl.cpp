@@ -10,7 +10,8 @@ void PowerControl::setup(ros::NodeHandle *nh)
     nh->param<bool>("/CTRL/param/Simulation", is_simulation, false);
     nh->param<int>("/CTRL/PC/PowerTarget", power_target, 75000);
     nh->param<double>("/CTRL/freq/PowerControl", freq, 200.0);
-    nh->param<double>("/CTRL/PC/alpha", alpha, 0.01);
+    nh->param<double>("/CTRL/PC/kp", kp, 1.0);
+    nh->param<double>("/CTRL/PC/ki", ki, 0);
 
     // Publishers, subscribers and timers
     mode_Sub = nh->subscribe<ctrl_msgs::ModeParameters>("/CTRL/ModeParameters", 10, &PowerControl::modeCallback, this);
@@ -24,30 +25,31 @@ void PowerControl::setup(ros::NodeHandle *nh)
         nh->subscribe<shrd_msgs::MotorOutput>("/EL/Inverter/RearLeftMotor", 1, &PowerControl::rlmotorCallback, this);
     rrmotor_Sub =
         nh->subscribe<shrd_msgs::MotorOutput>("/EL/Inverter/RearRightMotor", 1, &PowerControl::rrmotorCallback, this);
-    accu_Sub = nh->subscribe<el_msgs::Isabella>("/EL/Accumulator/Isabella", 10, &PowerControl::accuCallback, this);
+    battery_Sub = nh->subscribe<el_msgs::BatteryStatus>("/EL/Accumulator/AccumulatorStatus", 10,
+                                                        &PowerControl::batteryStatusCallback, this);
     PowerControl_Pub = nh->advertise<ctrl_msgs::PowerControl>("/CTRL/PowerControl", 10, true);
-
-    calculationTimer = nh->createTimer(ros::Duration(freq), &PowerControl::calculationTimerCallback, this);
-    calculationTimer.stop();
 
     ts = 1 / freq;            // sample time
     n_motors = (awd) ? 4 : 2; // number of motors
-    firstTime = true;
+    first_time = true;
     efficiency = 1.0;
-    dynamic_power_target = power_target;
+
+    calculationTimer = nh->createTimer(ros::Duration(ts), &PowerControl::calculationTimerCallback, this);
+    calculationTimer.stop();
 
     Fz.resize(4);
     Vel_motor.resize(4);
     Trq_motor.resize(4);
     Pow_motor.resize(4);
+    Trq.resize(4);
 }
 
 void PowerControl::calculationTimerCallback(const ros::TimerEvent &event)
 {
-    if (enable)
+    if (enablePC())
     {
-        estimateEfficiency();
-        calculatePowerMax();
+        powerControl();
+        distributeTorque();
     }
     publish();
 }
@@ -56,10 +58,10 @@ void PowerControl::modeCallback(const ctrl_msgs::ModeParameters::ConstPtr &msg)
 {
     enable = msg->PCEnableMode;
     Tm_max = msg->setpointTorque; // Motor Torque max
-    if (firstTime)
+    if (first_time)
     {
         calculationTimer.start();
-        firstTime = false;
+        first_time = false;
     }
 }
 
@@ -90,50 +92,67 @@ void PowerControl::motorsCallback(const shrd_msgs::MotorOutput::ConstPtr &msg, c
     Pow_motor[n_motor] = msg->actualPower;
 }
 
-void PowerControl::accuCallback(const el_msgs::Isabella::ConstPtr &msg) { P_bat = msg->Voltage1 * msg->Current; }
+void PowerControl::batteryStatusCallback(const el_msgs::BatteryStatus::ConstPtr &msg) { P_bat = msg->Vbat * msg->Current; }
 
-void PowerControl::estimateEfficiency()
+bool PowerControl::enablePC()
 {
-    for (int i = 0; i < n_motors; i++)
+    if (!enable)
     {
-        P_motors += Vel_motor[i] * Trq_motor[i];
+        integral = 0.0;
+        for (size_t i = 0; i < 4; i++)
+            Trq[i] = Tm_max;
+        return false;
     }
-    efficiency += alpha * (P_motors / P_bat - efficiency);
-    // efficiency = min(max_eff, max(min_eff, efficiency));
-    dynamic_power_target = (feedbck_on) ? power_target * efficiency : power_target;
+
+    if (P_bat / power_target > 0.95)
+        return true;
+    else
+    {
+        integral = 0.0;
+        for (size_t i = 0; i < 4; i++)
+            Trq[i] = Tm_max;
+        return false;
+    }
 }
 
-void PowerControl::calculatePowerMax()
+void PowerControl::powerControl()
+{
+    error = power_target - P_bat;
+    integral += error * ts;
+    Trq_total = kp * error + ki * integral;
+}
+
+void PowerControl::distributeTorque()
 {
     double rear_fz_ratio = Fz_r / Fz_total;
-    double rear_power = (awd) ? dynamic_power_target * rear_fz_ratio : dynamic_power_target;
-    double front_power = dynamic_power_target - rear_power;
+    double rear_torque = (awd) ? Trq_total * rear_fz_ratio : Trq_total;
+    double front_torque = Trq_total - rear_torque;
 
-    Pow_max[0] = front_power / 2;
-    Pow_max[1] = front_power / 2;
-    Pow_max[2] = rear_power / 2;
-    Pow_max[3] = rear_power / 2;
+    Trq[0] = min(front_torque / 2, Tm_max);
+    Trq[1] = min(front_torque / 2, Tm_max);
+    Trq[2] = min(rear_torque / 2, Tm_max);
+    Trq[3] = min(rear_torque / 2, Tm_max);
 }
 
 void PowerControl::publish()
 {
     ctrl_msgs::PowerControl msg;
     msg.header.stamp = ros::Time::now();
-    msg.frontLeftTorque = Tm_max;
-    msg.frontRightTorque = Tm_max;
-    msg.rearLeftTorque = Tm_max;
-    msg.rearRightTorque = Tm_max;
+    msg.frontLeftTorque = Trq[0];
+    msg.frontRightTorque = Trq[1];
+    msg.rearLeftTorque = Trq[2];
+    msg.rearRightTorque = Trq[3];
     msg.enablePC = enable;
 
-    msg.frontLeftEfficency = efficiency;
-    msg.frontRightEfficency = efficiency;
-    msg.rearLeftEfficency = efficiency;
-    msg.rearRightEfficency = efficiency;
+    msg.frontLeftEfficency = 1.0;
+    msg.frontRightEfficency = 1.0;
+    msg.rearLeftEfficency = 1.0;
+    msg.rearRightEfficency = 1.0;
 
-    msg.frontLeftMaxPower = Pow_max[0];
-    msg.frontRightMaxPower = Pow_max[1];
-    msg.rearLeftMaxPower = Pow_max[2];
-    msg.rearRightMaxPower = Pow_max[3];
+    msg.frontLeftMaxPower = 30000;
+    msg.frontRightMaxPower = 30000;
+    msg.rearLeftMaxPower = 30000;
+    msg.rearRightMaxPower = 30000;
 
     PowerControl_Pub.publish(msg);
 }

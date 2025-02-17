@@ -6,7 +6,7 @@
 #include "ctrl_msgs/Estimation.h"
 #include "ctrl_msgs/ModeParameters.h"
 #include "ctrl_msgs/PowerControl.h"
-#include "el_msgs/Isabella.h"
+#include "el_msgs/BatteryStatus.h"
 #include "shrd_msgs/MotorOutput.h"
 
 // General includes
@@ -30,27 +30,27 @@ public:
     ros::Subscriber frmotor_Sub;
     ros::Subscriber rlmotor_Sub;
     ros::Subscriber rrmotor_Sub;
-    ros::Subscriber accu_Sub;
+    ros::Subscriber battery_Sub;
 
     // Timers
     ros::Timer calculationTimer;
 
     // Flags
-    bool enable, awd, firstTime, feedbck_on, is_simulation;
+    bool enable, awd, first_time, feedbck_on, is_simulation;
 
     // Parameters
-    double freq, alpha, ts;
+    double freq, alpha, ts, kp, ki;
     int n_motors;
 
     // Variables
-    double P_bat, P_motors, efficiency, Fz_total, Fz_r, Fz_f, dynamic_power_target;
-    int power_target;
+    double P_bat, P_motors, efficiency, Fz_total, Fz_r, Fz_f, error, integral, Trq_total;
 
     // Limitations
     double Tm_max;
+    int power_target;
 
     // Arrays
-    vector<double> Fz, Vel_motor, Trq_motor, Pow_motor, Pow_max;
+    vector<double> Fz, Vel_motor, Trq_motor, Pow_motor, Pow_max, Trq;
 
     // Callbacks
     void modeCallback(const ctrl_msgs::ModeParameters::ConstPtr &msg);
@@ -61,13 +61,14 @@ public:
     void rlmotorCallback(const shrd_msgs::MotorOutput::ConstPtr &msg);
     void rrmotorCallback(const shrd_msgs::MotorOutput::ConstPtr &msg);
     void motorsCallback(const shrd_msgs::MotorOutput::ConstPtr &msg, const int n_motor);
-    void accuCallback(const el_msgs::Isabella::ConstPtr &msg);
+    void batteryStatusCallback(const el_msgs::BatteryStatus::ConstPtr &msg);
 
     // Publish function
     void publish();
 
     // Functions
-    void estimateEfficiency();
-    void calculatePowerMax();
+    bool enablePC();
+    void powerControl();
+    void distributeTorque();
 };
 #endif
