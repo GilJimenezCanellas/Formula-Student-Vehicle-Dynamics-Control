@@ -10,9 +10,9 @@ void CtrlMaster::setup(ros::NodeHandle *nh)
     nh->param<double>("/CTRL/freq/CtrlMaster", freq, 200.0);
     nh->param<double>("/CTRL/vhcl/i", i, 9.05);
     nh->param<double>("/CTRL/vhcl/WheelRadius", r, 0.2032);
-    nh->param<double>("/CTRL/safety/Gas", safety_gas, 0.0);
-    nh->param<double>("/CTRL/safety/Brake", safety_brake, 0.0);
-    nh->param<double>("/SoC/NegLimit", soc_neg_limit, 0.0);
+    nh->param<double>("/SoC/NegLimit", soc_neg_limit, 95.0);
+    nh->param<double>("/CTRL/TV/BrakeThMax", brake_max, 0.5);
+    nh->param<double>("/CTRL/TV/BrakeThMin", brake_min, 0.15);
 
     // Subscribers
     mode_Sub = nh->subscribe<ctrl_msgs::ModeParameters>("/CTRL/ModeParameters", 10, &CtrlMaster::modeCallback, this);
@@ -32,8 +32,6 @@ void CtrlMaster::setup(ros::NodeHandle *nh)
         nh->subscribe<shrd_msgs::MotorOutput>("/EL/Inverter/RearLeftMotor", 10, &CtrlMaster::rlmotorCallback, this);
     rrmotor_Sub =
         nh->subscribe<shrd_msgs::MotorOutput>("/EL/Inverter/RearRightMotor", 10, &CtrlMaster::rrmotorCallback, this);
-    soc_Sub = nh->subscribe<shrd_msgs::StateOfCharge>("/EL/Accumulator/SoC", 10, &CtrlMaster::socCallback, this);
-    soc_factor_Sub = nh->subscribe<ctrl_msgs::SoC>("/CTRL/SoC", 10, &CtrlMaster::socFactorCallback, this);
 
     // Publishers
     CtrlMaster_Pub = nh->advertise<ctrl_msgs::Master>("/CTRL/Master", 10, true);
@@ -41,25 +39,37 @@ void CtrlMaster::setup(ros::NodeHandle *nh)
     frmotor_Pub = nh->advertise<shrd_msgs::MotorInput>("/CTRL/FrontRightMotor", 10, true);
     rlmotor_Pub = nh->advertise<shrd_msgs::MotorInput>("/CTRL/RearLeftMotor", 10, true);
     rrmotor_Pub = nh->advertise<shrd_msgs::MotorInput>("/CTRL/RearRightMotor", 10, true);
-    plausability_Pub = nh->advertise<ctrl_msgs::PowerControl>("/CTRL/Plausability", 10, true);
 
     ts = 1 / freq;            // sample time
     n_motors = (awd) ? 4 : 2; // number of motors
-    ev = (dv) ? false : true; // EV or DV mode
+    ev = !dv;                 // EV or DV mode
     first_time = true;
-    plausability = 1;
     first_time_enable_motors = false;
     first_time_throttle = false;
-    p_state = true;
+
+    // Callbacks confirmation
+    callbacks_arrived = false;
+    throttle_arrived = false;
+    as_commands_arrived = false;
+    brake_arrived = false;
+    tc_arrived = false;
+    rb_arrived = false;
+    pc_arrived = false;
+    tv_arrived = false;
+    fl_arrived = false;
+    fr_arrived = false;
+    rl_arrived = false;
+    rr_arrived = false;
 
     // Timers
     calculationTimer = nh->createTimer(ros::Duration(ts), &CtrlMaster::calculationTimerCallback, this);
     calculationTimer.stop();
 
-    actual_trq.resize(4);
-    actual_vel.resize(4);
-    enable_trq.resize(4);
-    motor_temp.resize(4);
+    Trq_m_actual.resize(4);
+    Vel_m_actual.resize(4);
+    Trq_m_enable.resize(4);
+    Temp_m_actual.resize(4);
+    Temp_inv_actual.resize(4);
     tc_trq.resize(4);
     tc_vel.resize(4);
     rb_trq.resize(4);
@@ -67,20 +77,23 @@ void CtrlMaster::setup(ros::NodeHandle *nh)
     pc_trq.resize(4);
     pc_pow.resize(4);
     tv_trq.resize(4);
-    trq.resize(4);
-    vel.resize(4);
-    pow.resize(4);
-    gen_pow.resize(4);
-    torque_enable.resize(4);
+    Trq_m_ref.resize(4);
+    Vel_m_ref.resize(4);
+    Pow_m_ref.resize(4);
+    Pow_m_ref_regen.resize(4);
+    Trq_final_enable.resize(4);
+    temp_factor_mot.resize(4);
+    temp_factor_inverter.resize(4);
+    ixt_factor.resize(2);
+    vel_factor.resize(2);
 }
 
 void CtrlMaster::calculationTimerCallback(const ros::TimerEvent &event)
 {
-    checkPlausability(); // determine if we are in a plausability state
-    enableSafety();      // fill torque_enable vector
+    enableStart();       // fill Trq_final_enable vector
     whatIsLimiting();    // determine what is limiting the torque
     selectTargets();     // select the targets for the motors (trq, vel, pow, genPow)
-    safetyLimitations(); // apply safety limitations
+    safetyLimitations(); // apply individual limitations to the motors
     publish();           // publish the results
 }
 
@@ -91,12 +104,22 @@ void CtrlMaster::modeCallback(const ctrl_msgs::ModeParameters::ConstPtr &msg)
     enable_rb = msg->RBEnableMode;
     enable_pc = msg->PCEnableMode;
     enable_tc = msg->TCEnableMode;
-    Tm_max = msg->setpointTorque; // Motor Torque max
-    Tw_max = Tm_max * i;          // Wheel Torque max
-    Fxw_max = Tw_max / r;         // Wheel Force max
-    Fx_max = Fxw_max * n_motors;  // Vehicle Force max
-    max_motor_vel = msg->desiredMaximumVelocity;
-    if (first_time)
+    Trq_m_max = msg->setpointTorque; // Motor Torque max
+    Trq_w_max = Trq_m_max * i;       // Wheel Torque max
+    Fx_w_max = Trq_w_max / r;        // Wheel Force max
+    Fx_v_max = Fx_w_max * n_motors;  // Vehicle Force max
+    Vel_m_max = msg->desiredMaximumVelocity;
+    if (!callbacks_arrived)
+    {
+        bool essential_callbacks =
+            tc_arrived && rb_arrived && pc_arrived && tv_arrived;
+        bool motor_callbacks = (!awd || fl_arrived && fr_arrived) && rl_arrived && rr_arrived;
+        if (ev)
+            callbacks_arrived = essential_callbacks && throttle_arrived && brake_arrived && motor_callbacks;
+        else
+            callbacks_arrived = essential_callbacks && as_commands_arrived && motor_callbacks;
+    }
+    if (first_time && callbacks_arrived)
     {
         calculationTimer.start();
         first_time = false;
@@ -106,7 +129,11 @@ void CtrlMaster::modeCallback(const ctrl_msgs::ModeParameters::ConstPtr &msg)
 void CtrlMaster::throttleCallback(const el_msgs::GeneralSensor::ConstPtr &msg)
 {
     if (ev)
+    {
         throttle = max(min((double)msg->SensorValue / 100.0, 1.0), 0.0);
+        if (!throttle_arrived)
+            throttle_arrived = true;
+    }
 }
 
 void CtrlMaster::asCommCallback(const as_msgs::CarCommands::ConstPtr &msg)
@@ -115,13 +142,23 @@ void CtrlMaster::asCommCallback(const as_msgs::CarCommands::ConstPtr &msg)
     {
         throttle = max(min((double)msg->motor, 1.0), 0.0);
         brake = fabs(min(max((double)msg->motor, -1.0), 0.0));
+        if (!as_commands_arrived)
+            as_commands_arrived = true;
     }
 }
 
 void CtrlMaster::brakeCallback(const el_msgs::GeneralSensor::ConstPtr &msg)
 {
     if (ev)
-        brake = min(max((double)msg->SensorValue / 100.0, 0.0), 1.0);
+    {
+        double brake_encoder = (double)msg->SensorValue / 100.0;
+        if (brake_encoder > brake_min)
+            brake = min((brake_encoder - brake_min) / (brake_max - brake_min), 1.0);
+        else
+            brake = 0.0;
+        if (!brake_arrived)
+            brake_arrived = true;
+    }
 }
 
 void CtrlMaster::tcCallback(const ctrl_msgs::TractionControl::ConstPtr &msg)
@@ -135,6 +172,9 @@ void CtrlMaster::tcCallback(const ctrl_msgs::TractionControl::ConstPtr &msg)
     tc_vel[1] = msg->frontRightMaxAngularVelocity;
     tc_vel[2] = msg->rearLeftMaxAngularVelocity;
     tc_vel[3] = msg->rearRightMaxAngularVelocity;
+
+    if (!tc_arrived)
+        tc_arrived = true;
 }
 
 void CtrlMaster::rbCallback(const ctrl_msgs::RegenerativeBrake::ConstPtr &msg)
@@ -144,12 +184,14 @@ void CtrlMaster::rbCallback(const ctrl_msgs::RegenerativeBrake::ConstPtr &msg)
     rb_trq[2] = msg->rearLeftTorque;
     rb_trq[3] = msg->rearRightTorque;
 
-    rb_gen_pow[0] = msg->rearRightMaxGenPower;
-    rb_gen_pow[1] = msg->rearLeftMaxGenPower;
-    rb_gen_pow[2] = msg->frontRightMaxGenPower;
-    rb_gen_pow[3] = msg->frontLeftMaxGenPower;
+    rb_gen_pow[0] = msg->frontLeftMaxGenPower;
+    rb_gen_pow[1] = msg->frontRightMaxGenPower;
+    rb_gen_pow[2] = msg->rearLeftMaxGenPower;
+    rb_gen_pow[3] = msg->rearRightMaxGenPower;
 
     rb_enable = msg->RBEnable;
+    if (!rb_arrived)
+        rb_arrived = true;
 }
 
 void CtrlMaster::pcCallback(const ctrl_msgs::PowerControl::ConstPtr &msg)
@@ -163,6 +205,10 @@ void CtrlMaster::pcCallback(const ctrl_msgs::PowerControl::ConstPtr &msg)
     pc_pow[1] = msg->frontRightMaxPower;
     pc_pow[2] = msg->rearLeftMaxPower;
     pc_pow[3] = msg->rearRightMaxPower;
+
+    pc_enable = msg->enablePC;
+    if (!pc_arrived)
+        pc_arrived = true;
 }
 
 void CtrlMaster::tvCallback(const ctrl_msgs::TorqueVectoring::ConstPtr &msg)
@@ -171,85 +217,70 @@ void CtrlMaster::tvCallback(const ctrl_msgs::TorqueVectoring::ConstPtr &msg)
     tv_trq[1] = msg->frontRightTorque;
     tv_trq[2] = msg->rearLeftTorque;
     tv_trq[3] = msg->rearRightTorque;
+    if (!tv_arrived)
+        tv_arrived = true;
 }
 
 void CtrlMaster::flmotorCallback(const shrd_msgs::MotorOutput::ConstPtr &msg)
 {
-    actual_trq[0] = msg->actualTorque;
-    actual_vel[0] = msg->actualVelocity;
-    enable_trq[0] = msg->torqueEnable;
-    motor_temp[0] = msg->motorTemperature;
+    Trq_m_actual[0] = msg->actualTorque;
+    Vel_m_actual[0] = msg->actualVelocity;
+    Trq_m_enable[0] = msg->torqueEnable;
+    Temp_m_actual[0] = msg->motorTemperature;
+    Temp_inv_actual[0] = msg->inverterTemperature;
+    if (!fl_arrived)
+        fl_arrived = true;
 }
 
 void CtrlMaster::frmotorCallback(const shrd_msgs::MotorOutput::ConstPtr &msg)
 {
-    actual_trq[1] = msg->actualTorque;
-    actual_vel[1] = msg->actualVelocity;
-    enable_trq[1] = msg->torqueEnable;
-    motor_temp[1] = msg->motorTemperature;
+    Trq_m_actual[1] = msg->actualTorque;
+    Vel_m_actual[1] = msg->actualVelocity;
+    Trq_m_enable[1] = msg->torqueEnable;
+    Temp_m_actual[1] = msg->motorTemperature;
+    Temp_inv_actual[1] = msg->inverterTemperature;
+    if (!fr_arrived)
+        fr_arrived = true;
 }
 
 void CtrlMaster::rlmotorCallback(const shrd_msgs::MotorOutput::ConstPtr &msg)
 {
-    actual_trq[2] = msg->actualTorque;
-    actual_vel[2] = msg->actualVelocity;
-    enable_trq[2] = msg->torqueEnable;
-    motor_temp[2] = msg->motorTemperature;
+    Trq_m_actual[2] = msg->actualTorque;
+    Vel_m_actual[2] = msg->actualVelocity;
+    Trq_m_enable[2] = msg->torqueEnable;
+    Temp_m_actual[2] = msg->motorTemperature;
+    Temp_inv_actual[2] = msg->inverterTemperature;
+    if (!rl_arrived)
+        rl_arrived = true;
 }
 
 void CtrlMaster::rrmotorCallback(const shrd_msgs::MotorOutput::ConstPtr &msg)
 {
-    actual_trq[3] = msg->actualTorque;
-    actual_vel[3] = msg->actualVelocity;
-    enable_trq[3] = msg->torqueEnable;
-    motor_temp[3] = msg->motorTemperature;
+    Trq_m_actual[3] = msg->actualTorque;
+    Vel_m_actual[3] = msg->actualVelocity;
+    Trq_m_enable[3] = msg->torqueEnable;
+    Temp_m_actual[3] = msg->motorTemperature;
+    Temp_inv_actual[3] = msg->inverterTemperature;
+    if (!rr_arrived)
+        rr_arrived = true;
 }
 
-void CtrlMaster::socCallback(const shrd_msgs::StateOfCharge::ConstPtr &msg) { soc = msg->soc; }
-
-void CtrlMaster::socFactorCallback(const ctrl_msgs::SoC::ConstPtr &msg) { soc_factor = msg->factorSoC; }
-
-void CtrlMaster::checkPlausability()
+void CtrlMaster::enableStart()
 {
-    // state 0 -> plausability on
-    // state 1 -> plausability off
-
-    if (!p_state && throttle < safety_gas && brake < safety_brake)
-        plausability = 0;
-    else if (p_state && throttle > safety_gas && brake > safety_brake)
-        plausability = 1;
-    else
-        plausability = p_state;
-
-    throttle = throttle * plausability;
-
-    ctrl_msgs::PowerControl msg;
-    msg.header.stamp = ros::Time::now();
-    msg.frontLeftTorque = plausability;
-    msg.frontRightTorque = plausability;
-    msg.rearLeftTorque = plausability;
-    msg.rearRightTorque = plausability;
-    plausability_Pub.publish(msg);
-}
-
-void CtrlMaster::enableSafety()
-{
-    bool enables_motors = ((enable_trq[0] && enable_trq[1]) || !awd) && enable_trq[2] && enable_trq[3];
+    bool enables_motors = ((Trq_m_enable[0] && Trq_m_enable[1]) || !awd) && Trq_m_enable[2] && Trq_m_enable[3];
     if (dv)
         enable_motor = enables_motors;
     else
     {
         if (enables_motors && !first_time_enable_motors)
             first_time_enable_motors = true;
-
         if (throttle <= 0.05 && first_time_enable_motors && !first_time_throttle)
             first_time_throttle = true;
-
         if (first_time_enable_motors && first_time_throttle)
             enable_motor = true;
     }
-    for (size_t i = 0; i < 4; ++i)
-        torque_enable[i] = enable_motor * enable_trq[i];
+    for (size_t wheel = 0; wheel < 4; ++wheel)
+        Trq_final_enable[wheel] = enable_motor * Trq_m_enable[wheel];
 }
 
 void CtrlMaster::whatIsLimiting() {}
@@ -257,73 +288,150 @@ void CtrlMaster::whatIsLimiting() {}
 void CtrlMaster::selectTargets()
 {
     // Torque targets
-    if (rb_enable)
+    if (brake > 0.0)
     {
-        trq[0] = rb_trq[0] * enable_cat * torque_enable[0];
-        trq[1] = rb_trq[1] * enable_cat * torque_enable[1];
-        trq[2] = rb_trq[2] * enable_cat * torque_enable[2];
-        trq[3] = rb_trq[3] * enable_cat * torque_enable[3];
+        Trq_m_ref[0] = enable_cat * Trq_final_enable[0] * tv_trq[0];
+        Trq_m_ref[1] = enable_cat * Trq_final_enable[1] * tv_trq[1];
+        Trq_m_ref[2] = enable_cat * Trq_final_enable[2] * tv_trq[2];
+        Trq_m_ref[3] = enable_cat * Trq_final_enable[3] * tv_trq[3];
     }
-    else
+    else if (throttle > 0.0)
     {
-        trq[0] = tv_trq[0] * enable_cat * torque_enable[0];
-        trq[1] = tv_trq[1] * enable_cat * torque_enable[1];
-        trq[2] = tv_trq[2] * enable_cat * torque_enable[2];
-        trq[3] = tv_trq[3] * enable_cat * torque_enable[3];
+        Trq_m_ref[0] = enable_cat * Trq_final_enable[0] * tv_trq[0]; //tc_trq[0];
+        Trq_m_ref[1] = enable_cat * Trq_final_enable[1] * tv_trq[1]; //tc_trq[1];
+        Trq_m_ref[2] = enable_cat * Trq_final_enable[2] * tv_trq[2]; //tc_trq[2];
+        Trq_m_ref[3] = enable_cat * Trq_final_enable[3] * tv_trq[3]; //tc_trq[3];
+        // Trq_m_ref[0] = enable_cat * Trq_final_enable[0] * min(tc_trq[0], tv_trq[0]);
+        // Trq_m_ref[1] = enable_cat * Trq_final_enable[1] * min(tc_trq[1], tv_trq[1]);
+        // Trq_m_ref[2] = enable_cat * Trq_final_enable[2] * min(tc_trq[2], tv_trq[2]);
+        // Trq_m_ref[3] = enable_cat * Trq_final_enable[3] * min(tc_trq[3], tv_trq[3]);
     }
 
     // Velocity targets
     if (enable_tc)
     {
-        vel[0] = tc_vel[0];
-        vel[1] = tc_vel[1];
-        vel[2] = tc_vel[2];
-        vel[3] = tc_vel[3];
+        Vel_m_ref[0] = min(tc_vel[0], Vel_m_max);
+        Vel_m_ref[1] = min(tc_vel[1], Vel_m_max);
+        Vel_m_ref[2] = min(tc_vel[2], Vel_m_max);
+        Vel_m_ref[3] = min(tc_vel[3], Vel_m_max);
     }
     else
     {
-        vel[0] = max_motor_vel;
-        vel[1] = max_motor_vel;
-        vel[2] = max_motor_vel;
-        vel[3] = max_motor_vel;
+        Vel_m_ref[0] = Vel_m_max;
+        Vel_m_ref[1] = Vel_m_max;
+        Vel_m_ref[2] = Vel_m_max;
+        Vel_m_ref[3] = Vel_m_max;
     }
 
     // Power targets
-    if (enable_pc)
+    if (pc_enable)
     {
-        pow[0] = pc_pow[0];
-        pow[1] = pc_pow[1];
-        pow[2] = pc_pow[2];
-        pow[3] = pc_pow[3];
+        Pow_m_ref[0] = pc_pow[0];
+        Pow_m_ref[1] = pc_pow[1];
+        Pow_m_ref[2] = pc_pow[2];
+        Pow_m_ref[3] = pc_pow[3];
     }
     else
     {
-        pow[0] = 0.0;
-        pow[1] = 0.0;
-        pow[2] = 0.0;
-        pow[3] = 0.0;
+        Pow_m_ref[0] = 0.0;
+        Pow_m_ref[1] = 0.0;
+        Pow_m_ref[2] = 0.0;
+        Pow_m_ref[3] = 0.0;
     }
 
     // Regen power targets
     if (rb_enable)
     {
-        gen_pow[0] = rb_gen_pow[0];
-        gen_pow[1] = rb_gen_pow[1];
-        gen_pow[2] = rb_gen_pow[2];
-        gen_pow[3] = rb_gen_pow[3];
+        Pow_m_ref_regen[0] = rb_gen_pow[0];
+        Pow_m_ref_regen[1] = rb_gen_pow[1];
+        Pow_m_ref_regen[2] = rb_gen_pow[2];
+        Pow_m_ref_regen[3] = rb_gen_pow[3];
     }
     else
     {
-        gen_pow[0] = 0.0;
-        gen_pow[1] = 0.0;
-        gen_pow[2] = 0.0;
-        gen_pow[3] = 0.0;
+        Pow_m_ref_regen[0] = 0.0;
+        Pow_m_ref_regen[1] = 0.0;
+        Pow_m_ref_regen[2] = 0.0;
+        Pow_m_ref_regen[3] = 0.0;
     }
 }
 
+// Limitations that apply to independent axis or motors
 void CtrlMaster::safetyLimitations()
 {
-    // Apply limitations: positive and negative slope, ixt, soc, battery inverter and motor temperatures
+    checkTemperaturesMotors();
+    checkTemperaturesInverters();
+    checkIxt();
+    if (brake > 0.0)
+        checkAngularVelocity();
+    else 
+    {
+        vel_factor[0] = 1.0;
+        vel_factor[1] = 1.0;
+    }
+
+    Trq_m_ref[0] = Trq_m_ref[0] * temp_factor_mot[0] * temp_factor_inverter[0] * ixt_factor[0] * vel_factor[0];
+    Trq_m_ref[1] = Trq_m_ref[1] * temp_factor_mot[1] * temp_factor_inverter[1] * ixt_factor[0] * vel_factor[0];
+    Trq_m_ref[2] = Trq_m_ref[2] * temp_factor_mot[2] * temp_factor_inverter[2] * ixt_factor[1] * vel_factor[1];
+    Trq_m_ref[3] = Trq_m_ref[3] * temp_factor_mot[3] * temp_factor_inverter[3] * ixt_factor[1] * vel_factor[1];
+}
+
+void CtrlMaster::checkTemperaturesMotors()
+{
+    for (size_t wheel = 0; wheel < 4; ++wheel)
+        temp_factor_mot[wheel] = (Temp_m_actual[wheel] >= 130) ? 0.0 :
+                                 (Temp_m_actual[wheel] >= 110) ? (110 - Temp_m_actual[wheel]) / 20 :
+                                                                 1.0;
+}
+
+void CtrlMaster::checkTemperaturesInverters()
+{
+    for (size_t wheel = 0; wheel < 4; ++wheel)
+        temp_factor_inverter[wheel] = (Temp_inv_actual[wheel] >= 70) ? 0.0 :
+                                     (Temp_inv_actual[wheel] >= 65) ? (65 - Temp_inv_actual[wheel]) / 5 :
+                                                                     1.0;
+}
+
+void CtrlMaster::checkIxt()
+{
+    for (size_t axle = 0; axle < 2; ++axle)
+        // ixt_factor[axle] = (Ixt[axle] >= 0.0) ? 1.0 : 0.0;
+        ixt_factor[axle] = 1.0;
+}
+
+void CtrlMaster::checkAngularVelocity()
+{
+    int velocity_enable;
+    if ((Vel_m_actual[0] > 350 * M_PI / 30 && Vel_m_actual[1] > 350 * M_PI / 30) ||
+        (Vel_m_actual[2] > 350 * M_PI / 30 && Vel_m_actual[3] > 350 * M_PI / 30))
+        velocity_enable = 1;
+    else
+        velocity_enable = 0;
+
+    double min_vel_r = min(Vel_m_actual[0], Vel_m_actual[1]);
+    double min_vel_f = min(Vel_m_actual[2], Vel_m_actual[3]);
+    double vel_factor_r, vel_factor_f;
+
+    if (min_vel_r < vel_safety_1)
+        vel_factor_r = 0.0;
+    else if (min_vel_r < vel_safety_2)
+        vel_factor_r = 0.1 * (min_vel_r - vel_safety_1) / (vel_safety_2 - vel_safety_1);
+    else if (min_vel_r < vel_safety_3)
+        vel_factor_r = 0.9 * (min_vel_r - vel_safety_2) / (vel_safety_3 - vel_safety_2) + 0.1;
+    else
+        vel_factor_r = 1.0;
+
+    if (min_vel_f < vel_safety_1)
+        vel_factor_f = 0.0;
+    else if (min_vel_f < vel_safety_2)
+        vel_factor_f = 0.1 * (min_vel_f - vel_safety_1) / (vel_safety_2 - vel_safety_1);
+    else if (min_vel_f < vel_safety_3)
+        vel_factor_f = 0.9 * (min_vel_f - vel_safety_2) / (vel_safety_3 - vel_safety_2) + 0.1;
+    else
+        vel_factor_f = 1.0;
+
+    vel_factor[0] = vel_factor_f * velocity_enable;
+    vel_factor[1] = vel_factor_r * velocity_enable;
 }
 
 void CtrlMaster::publish()
@@ -332,28 +440,28 @@ void CtrlMaster::publish()
     shrd_msgs::MotorInput msg;
     msg.header.stamp = ros::Time::now();
 
-    msg.targetTorque = trq[0];
-    msg.setpointVelocity = vel[0];
-    msg.motoringMaxPower = pow[0];
-    msg.generatingMaxPower = gen_pow[0];
+    msg.targetTorque = Trq_m_ref[0];
+    msg.setpointVelocity = Vel_m_ref[0];
+    msg.motoringMaxPower = Pow_m_ref[0];
+    msg.generatingMaxPower = Pow_m_ref_regen[0];
     flmotor_Pub.publish(msg);
 
-    msg.targetTorque = trq[1];
-    msg.setpointVelocity = vel[1];
-    msg.motoringMaxPower = pow[1];
-    msg.generatingMaxPower = gen_pow[1];
+    msg.targetTorque = Trq_m_ref[1];
+    msg.setpointVelocity = Vel_m_ref[1];
+    msg.motoringMaxPower = Pow_m_ref[1];
+    msg.generatingMaxPower = Pow_m_ref_regen[1];
     frmotor_Pub.publish(msg);
 
-    msg.targetTorque = trq[2];
-    msg.setpointVelocity = vel[2];
-    msg.motoringMaxPower = pow[2];
-    msg.generatingMaxPower = gen_pow[2];
+    msg.targetTorque = Trq_m_ref[2];
+    msg.setpointVelocity = Vel_m_ref[2];
+    msg.motoringMaxPower = Pow_m_ref[2];
+    msg.generatingMaxPower = Pow_m_ref_regen[2];
     rlmotor_Pub.publish(msg);
 
-    msg.targetTorque = trq[3];
-    msg.setpointVelocity = vel[3];
-    msg.motoringMaxPower = pow[3];
-    msg.generatingMaxPower = gen_pow[3];
+    msg.targetTorque = Trq_m_ref[3];
+    msg.setpointVelocity = Vel_m_ref[3];
+    msg.motoringMaxPower = Pow_m_ref[3];
+    msg.generatingMaxPower = Pow_m_ref_regen[3];
     rrmotor_Pub.publish(msg);
 
     // Publish Master
