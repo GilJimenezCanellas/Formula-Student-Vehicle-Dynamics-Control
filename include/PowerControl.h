@@ -6,6 +6,7 @@
 #include "ctrl_msgs/Estimation.h"
 #include "ctrl_msgs/ModeParameters.h"
 #include "ctrl_msgs/PowerControl.h"
+#include "ctrl_msgs/TorqueVectoring.h"
 #include "el_msgs/BatteryStatus.h"
 #include "shrd_msgs/MotorOutput.h"
 
@@ -26,49 +27,45 @@ public:
     ros::Publisher PowerControl_Pub;
     ros::Subscriber mode_Sub;
     ros::Subscriber dynamic_Sub;
-    ros::Subscriber flmotor_Sub;
-    ros::Subscriber frmotor_Sub;
-    ros::Subscriber rlmotor_Sub;
-    ros::Subscriber rrmotor_Sub;
     ros::Subscriber battery_Sub;
+    ros::Subscriber tv_Sub;
 
     // Timers
     ros::Timer calculationTimer;
 
     // Flags
-    bool enable, awd, first_time, feedbck_on, is_simulation;
+    bool enable_mode, enable_control, awd, first_time;
+    bool callbacks_arrived, dyn_arrived, battery_arrived, tv_arrived;
 
     // Parameters
-    double freq, alpha, ts, kp, ki;
+    double freq, ts, kp, ki, kw, factor_low, factor_high, ramp_time, start_ramp;
     int n_motors;
 
     // Variables
-    double P_bat, P_motors, efficiency, Fz_total, Fz_r, Fz_f, error, integral, Trq_total;
+    double P_bat, Fz_total, Fz_r, Fz_f, error, integral, anti_windup, Trq_total, Trq_m_total_sat,
+           power_target, timer_power_target, Trq_total_tv;
 
     // Limitations
-    double Tm_max;
-    int power_target;
+    double Trq_m_max, max_power;
 
     // Arrays
-    vector<double> Fz, Vel_motor, Trq_motor, Pow_motor, Pow_max, Trq;
+    vector<double> Fz_w_actual, Trq_m_ref, Trq_tv;
 
     // Callbacks
     void modeCallback(const ctrl_msgs::ModeParameters::ConstPtr &msg);
     void dynamicCallback(const ctrl_msgs::Estimation::ConstPtr &msg);
-    void calculationTimerCallback(const ros::TimerEvent &event);
-    void flmotorCallback(const shrd_msgs::MotorOutput::ConstPtr &msg);
-    void frmotorCallback(const shrd_msgs::MotorOutput::ConstPtr &msg);
-    void rlmotorCallback(const shrd_msgs::MotorOutput::ConstPtr &msg);
-    void rrmotorCallback(const shrd_msgs::MotorOutput::ConstPtr &msg);
-    void motorsCallback(const shrd_msgs::MotorOutput::ConstPtr &msg, const int n_motor);
     void batteryStatusCallback(const el_msgs::BatteryStatus::ConstPtr &msg);
+    void tvCallback(const ctrl_msgs::TorqueVectoring::ConstPtr &msg);
+    void calculationTimerCallback(const ros::TimerEvent &event);
 
     // Publish function
     void publish();
 
     // Functions
-    bool enablePC();
+    void enableControl();
+    void calculatePowerTarget();
     void powerControl();
     void distributeTorque();
+    void noPower();
 };
 #endif
