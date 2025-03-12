@@ -7,6 +7,8 @@
 #include "ctrl_msgs/ModeParameters.h"
 #include "ctrl_msgs/PowerControl.h"
 #include "ctrl_msgs/TorqueVectoring.h"
+#include "ctrl_msgs/TractionControl.h"
+#include "ctrl_msgs/Master.h"
 #include "el_msgs/BatteryStatus.h"
 #include "shrd_msgs/MotorOutput.h"
 
@@ -29,33 +31,36 @@ public:
     ros::Subscriber dynamic_Sub;
     ros::Subscriber battery_Sub;
     ros::Subscriber tv_Sub;
+    ros::Subscriber master_Sub;
 
     // Timers
     ros::Timer calculationTimer;
 
     // Flags
-    bool enable_mode, enable_control, awd, first_time;
+    bool enable_mode, enable_control, awd, first_time, distribute_power;
     bool callbacks_arrived, dyn_arrived, battery_arrived, tv_arrived;
 
     // Parameters
-    double freq, ts, kp, ki, kw, factor_low, factor_high, ramp_time, start_ramp;
+    double freq, ts, vp, tn, kp, ki, kw, factor_low, factor_high, ramp_time, start_ramp;
     int n_motors;
 
     // Variables
     double P_bat, Fz_total, Fz_r, Fz_f, error, integral, anti_windup, Trq_total, Trq_m_total_sat,
-           power_target, timer_power_target, Trq_total_tv;
+           power_target, timer_power_target, Trq_total_tv, Trq_total_master = 0.0, command;
 
     // Limitations
     double Trq_m_max, max_power;
 
     // Arrays
-    vector<double> Fz_w_actual, Trq_m_ref, Trq_tv;
+    vector<double> Fz_w_actual, Trq_m_ref, Trq_tv, Trq_master;
 
     // Callbacks
     void modeCallback(const ctrl_msgs::ModeParameters::ConstPtr &msg);
     void dynamicCallback(const ctrl_msgs::Estimation::ConstPtr &msg);
     void batteryStatusCallback(const el_msgs::BatteryStatus::ConstPtr &msg);
     void tvCallback(const ctrl_msgs::TorqueVectoring::ConstPtr &msg);
+    // void tcCallback(const ctrl_msgs::TractionControl::ConstPtr &msg);
+    void masterCallback(const ctrl_msgs::Master::ConstPtr &msg);
     void calculationTimerCallback(const ros::TimerEvent &event);
 
     // Publish function

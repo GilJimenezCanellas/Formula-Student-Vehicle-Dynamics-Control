@@ -6,10 +6,11 @@ void PowerControl::setup(ros::NodeHandle *nh)
 {
     // Load parameters
     nh->param<bool>("CTRL/AWD", awd, true);
+    nh->param<bool>("/CTRL/PC/DistributePower", distribute_power, true);
     nh->param<double>("/CTRL/PC/MaxPower", max_power, 80000);
     nh->param<double>("/CTRL/freq/PowerControl", freq, 200.0);
-    nh->param<double>("/CTRL/PC/kp", kp, 5e-5);
-    nh->param<double>("/CTRL/PC/ki", ki, 1e-2);
+    nh->param<double>("/CTRL/PC/Vp", vp, 5e-5);
+    nh->param<double>("/CTRL/PC/Tn", tn, 5e-3);
     nh->param<double>("/CTRL/PC/FactorLow", factor_low, 0.93);
     nh->param<double>("/CTRL/PC/FactorHigh", factor_high, 0.97);
     nh->param<double>("/CTRL/PC/RampTime", ramp_time, 1.5);
@@ -22,9 +23,10 @@ void PowerControl::setup(ros::NodeHandle *nh)
     battery_Sub = nh->subscribe<el_msgs::BatteryStatus>("/EL/Accumulator/AccumulatorStatus", 10,
                                                         &PowerControl::batteryStatusCallback, this);
     tv_Sub = nh->subscribe<ctrl_msgs::TorqueVectoring>("/CTRL/TorqueVectoring", 10, &PowerControl::tvCallback, this);
+    master_Sub = nh->subscribe<ctrl_msgs::Master>("/CTRL/Master", 10, &PowerControl::masterCallback, this);
     PowerControl_Pub = nh->advertise<ctrl_msgs::PowerControl>("/CTRL/PowerControl", 10, true);
 
-    ts = 1 / freq;            // sample time
+    ts = 1 / freq; // sample time
     first_time = true;
     callbacks_arrived = false;
     dyn_arrived = false;
@@ -34,6 +36,8 @@ void PowerControl::setup(ros::NodeHandle *nh)
     error = 0.0;
     integral = 0.0;
     anti_windup = 0.0;
+    kp = vp;
+    ki = vp / tn;
     kw = 1 / kp;
 
     power_target = max_power * factor_low;
@@ -45,6 +49,7 @@ void PowerControl::setup(ros::NodeHandle *nh)
     Fz_w_actual.resize(4);
     Trq_m_ref.resize(4);
     Trq_tv.resize(4);
+    Trq_master.resize(4);
 }
 
 void PowerControl::calculationTimerCallback(const ros::TimerEvent &event)
@@ -64,8 +69,8 @@ void PowerControl::calculationTimerCallback(const ros::TimerEvent &event)
 void PowerControl::modeCallback(const ctrl_msgs::ModeParameters::ConstPtr &msg)
 {
     enable_mode = msg->PCEnableMode;
-    n_motors = msg->motorOn;           // Number of motors on
-    Trq_m_max = msg->setpointTorque;   // Motor Torque max
+    n_motors = msg->motorOn;         // Number of motors on
+    Trq_m_max = msg->setpointTorque; // Motor Torque max
     if (!callbacks_arrived)
         callbacks_arrived = dyn_arrived && battery_arrived && tv_arrived;
     if (first_time && callbacks_arrived)
@@ -103,16 +108,26 @@ void PowerControl::tvCallback(const ctrl_msgs::TorqueVectoring::ConstPtr &msg)
     Trq_tv[1] = msg->frontRightTorque;
     Trq_tv[2] = msg->rearLeftTorque;
     Trq_tv[3] = msg->rearRightTorque;
+    command = msg->exitflag;
     Trq_total_tv = Trq_tv[0] + Trq_tv[1] + Trq_tv[2] + Trq_tv[3];
     if (!tv_arrived)
         tv_arrived = true;
 }
 
+void PowerControl::masterCallback(const ctrl_msgs::Master::ConstPtr &msg)
+{
+    Trq_master[0] = msg->frontLeftTorque;
+    Trq_master[1] = msg->frontRightTorque;
+    Trq_master[2] = msg->rearLeftTorque;
+    Trq_master[3] = msg->rearRightTorque;
+    Trq_total_master = Trq_master[0] + Trq_master[1] + Trq_master[2] + Trq_master[3];
+}
+
 void PowerControl::enableControl()
 {
-    if (P_bat / power_target > 0.8 && !enable_control)
+    if (P_bat / power_target > 0.8 && command > 0.0 && !enable_control)
         enable_control = true;
-    else if (P_bat / power_target <= 0.6 && enable_control)
+    else if (P_bat / power_target <= 0.7 && enable_control)
         enable_control = false;
 }
 
@@ -136,42 +151,11 @@ void PowerControl::powerControl()
     integral += (error + kw * anti_windup) * ki * ts;
     Trq_total = kp * error + integral;
     Trq_m_total_sat = min(0.0, max(-Trq_m_max * n_motors, Trq_total));
-    anti_windup = Trq_m_total_sat - Trq_total;
-    // falta corregir antiwindup
+    anti_windup = Trq_total_master - Trq_total_tv - Trq_total;
 }
 
 void PowerControl::distributeTorque()
 {
-    // double Trq_given = Trq_total_tv + Trq_m_total_sat;
-    // double front_torque, rear_torque;
-    // if (awd)
-    // {
-    //     double rear_fz_ratio = Fz_r / Fz_total;
-    //     rear_torque = Trq_given * rear_fz_ratio;
-    //     front_torque = Trq_given - rear_torque;
-    //     if (rear_torque > Trq_m_max * n_motors / 2)
-    //     {
-    //         double excess_trq = rear_torque - Trq_m_max * n_motors / 2;
-    //         front_torque += excess_trq;
-    //         rear_torque -= excess_trq;
-    //     }
-    //     else if (front_torque > Trq_m_max * n_motors / 2)
-    //     {
-    //         double excess_trq = front_torque - Trq_m_max * n_motors / 2;
-    //         rear_torque += excess_trq;
-    //         front_torque -= excess_trq;
-    //     }
-    // }
-    // else
-    // {
-    //     rear_torque = Trq_given;
-    //     front_torque = 0.0;
-    // }
-    // Trq_m_ref[0] = front_torque / 2;
-    // Trq_m_ref[1] = front_torque / 2;
-    // Trq_m_ref[2] = rear_torque / 2;
-    // Trq_m_ref[3] = rear_torque / 2;
-
     double front_torque, rear_torque;
     if (awd)
     {
@@ -184,10 +168,20 @@ void PowerControl::distributeTorque()
         rear_torque = Trq_m_total_sat;
         front_torque = 0.0;
     }
-    Trq_m_ref[0] = Trq_tv[0] + front_torque / 2;
-    Trq_m_ref[1] = Trq_tv[1] + front_torque / 2;
-    Trq_m_ref[2] = Trq_tv[2] + rear_torque / 2;
-    Trq_m_ref[3] = Trq_tv[3] + rear_torque / 2;
+    if (distribute_power || !awd)
+    {
+        Trq_m_ref[0] = Trq_tv[0] + front_torque / 2;
+        Trq_m_ref[1] = Trq_tv[1] + front_torque / 2;
+        Trq_m_ref[2] = Trq_tv[2] + rear_torque / 2;
+        Trq_m_ref[3] = Trq_tv[3] + rear_torque / 2;
+    }
+    else // if (!distribute_power && awd)
+    {
+        Trq_m_ref[0] = Trq_tv[0] + Trq_m_total_sat / 2;
+        Trq_m_ref[1] = Trq_tv[1] + Trq_m_total_sat / 2;
+        Trq_m_ref[2] = Trq_tv[2];
+        Trq_m_ref[3] = Trq_tv[3];
+    }
 }
 
 void PowerControl::noPower()
