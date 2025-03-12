@@ -13,6 +13,8 @@ find_package(catkin REQUIRED COMPONENTS
   roscpp
   std_msgs
   ctrl_msgs
+  shrd_msgs
+  el_msgs
 )
 
 find_package(Eigen3 REQUIRED)
