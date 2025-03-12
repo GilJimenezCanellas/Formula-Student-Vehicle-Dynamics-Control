@@ -8,6 +8,7 @@
 #include "ctrl_msgs/ModeParameters.h"
 #include "ctrl_msgs/RegenerativeBrake.h"
 #include "ctrl_msgs/TorqueVectoring.h"
+#include "ctrl_msgs/Master.h"
 #include "el_msgs/BatteryStatus.h"
 #include "el_msgs/GeneralSensor.h"
 #include "shrd_msgs/MotorOutput.h"
@@ -33,33 +34,35 @@ public:
     ros::Subscriber dynamic_Sub;
     ros::Subscriber battery_Sub;
     ros::Subscriber tv_Sub;
+    ros::Subscriber master_Sub;
 
     // Timers
     ros::Timer calculationTimer;
 
     // Flags
-    bool regen_enable, awd, first_time, enable_control;
+    bool regen_enable, intensity_control, awd, first_time, enable_control, distribute_power;
     bool callbacks_arrived, dyn_arrived, battery_arrived, tv_arrived;
 
     // Parameters
-    double freq, ts, i_max, i_nominal, factor_low, factor_high, kp, ki, kw, i, start_ramp, ramp_time;
+    double freq, ts, i_max, i_nominal, factor_low, factor_high, vp, tn, kp, ki, kw, i, first_ramp_time, second_ramp_time;
     int n_motors;
 
     // Variables
     double Fz_f, Fz_r, Fz_total, V_bat, I_bat, P_bat, intensity_target, power_target, timer_regen_target,
-        error, integral, anti_windup, Trq_total, Trq_total_sat, Trq_total_tv;
+        error, integral, anti_windup, Trq_total, Trq_m_total_sat, Trq_total_tv, Trq_total_master, command;
 
     // Limitations
     double Trq_v_max_regen, Trq_w_max_regen, Trq_m_max_regen, Fx_v_max_regen;
 
     // Arrays
-    vector<double> Fz_w_actual, Trq_m_ref_regen, Trq_tv;
+    vector<double> Fz_w_actual, Trq_m_ref_regen, Trq_tv, Trq_master;
 
     // Callbacks
     void modeCallback(const ctrl_msgs::ModeParameters::ConstPtr &msg);
     void dynamicCallback(const ctrl_msgs::Estimation::ConstPtr &msg);
     void batteryStatusCallback(const el_msgs::BatteryStatus::ConstPtr &msg);
     void tvCallback(const ctrl_msgs::TorqueVectoring::ConstPtr &msg);
+    void masterCallback(const ctrl_msgs::Master::ConstPtr &msg);
     void calculationTimerCallback(const ros::TimerEvent &event);
 
     // Publish function
