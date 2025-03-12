@@ -84,7 +84,7 @@ void CtrlMaster::setup(ros::NodeHandle *nh)
     Trq_final_enable.resize(4);
     temp_factor_mot.resize(4);
     temp_factor_inverter.resize(4);
-    ixt_factor.resize(2);
+    ixt_factor.resize(4);
     vel_factor.resize(2);
 }
 
@@ -99,7 +99,7 @@ void CtrlMaster::calculationTimerCallback(const ros::TimerEvent &event)
 
 void CtrlMaster::modeCallback(const ctrl_msgs::ModeParameters::ConstPtr &msg)
 {
-    enable_cat = msg->EnableCAT;
+    enable_cat = (msg->EnableCAT) ? 1.0 : 0.0;
     enable_tv = msg->TVEnableMode;
     enable_rb = msg->RBEnableMode;
     enable_pc = msg->PCEnableMode;
@@ -217,6 +217,7 @@ void CtrlMaster::tvCallback(const ctrl_msgs::TorqueVectoring::ConstPtr &msg)
     tv_trq[1] = msg->frontRightTorque;
     tv_trq[2] = msg->rearLeftTorque;
     tv_trq[3] = msg->rearRightTorque;
+    command = msg->exitflag;
     if (!tv_arrived)
         tv_arrived = true;
 }
@@ -280,7 +281,10 @@ void CtrlMaster::enableStart()
             enable_motor = true;
     }
     for (size_t wheel = 0; wheel < 4; ++wheel)
-        Trq_final_enable[wheel] = enable_motor * Trq_m_enable[wheel];
+    {
+        bool trq_final_enable = enable_motor * Trq_m_enable[wheel];
+        Trq_final_enable[wheel] = (trq_final_enable) ? 1.0 : 0.0;
+    }
 }
 
 void CtrlMaster::whatIsLimiting() {}
@@ -288,23 +292,19 @@ void CtrlMaster::whatIsLimiting() {}
 void CtrlMaster::selectTargets()
 {
     // Torque targets
-    if (brake > 0.0)
+    if (command <= 0.0)
     {
-        Trq_m_ref[0] = enable_cat * Trq_final_enable[0] * tv_trq[0];
-        Trq_m_ref[1] = enable_cat * Trq_final_enable[1] * tv_trq[1];
-        Trq_m_ref[2] = enable_cat * Trq_final_enable[2] * tv_trq[2];
-        Trq_m_ref[3] = enable_cat * Trq_final_enable[3] * tv_trq[3];
+        Trq_m_ref[0] = enable_cat * Trq_final_enable[0] * rb_trq[0];
+        Trq_m_ref[1] = enable_cat * Trq_final_enable[1] * rb_trq[1];
+        Trq_m_ref[2] = enable_cat * Trq_final_enable[2] * rb_trq[2];
+        Trq_m_ref[3] = enable_cat * Trq_final_enable[3] * rb_trq[3];
     }
-    else if (throttle > 0.0)
+    else if (command > 0.0)
     {
-        Trq_m_ref[0] = enable_cat * Trq_final_enable[0] * tv_trq[0]; //tc_trq[0];
-        Trq_m_ref[1] = enable_cat * Trq_final_enable[1] * tv_trq[1]; //tc_trq[1];
-        Trq_m_ref[2] = enable_cat * Trq_final_enable[2] * tv_trq[2]; //tc_trq[2];
-        Trq_m_ref[3] = enable_cat * Trq_final_enable[3] * tv_trq[3]; //tc_trq[3];
-        // Trq_m_ref[0] = enable_cat * Trq_final_enable[0] * min(tc_trq[0], tv_trq[0]);
-        // Trq_m_ref[1] = enable_cat * Trq_final_enable[1] * min(tc_trq[1], tv_trq[1]);
-        // Trq_m_ref[2] = enable_cat * Trq_final_enable[2] * min(tc_trq[2], tv_trq[2]);
-        // Trq_m_ref[3] = enable_cat * Trq_final_enable[3] * min(tc_trq[3], tv_trq[3]);
+        Trq_m_ref[0] = enable_cat * Trq_final_enable[0] * pc_trq[0];
+        Trq_m_ref[1] = enable_cat * Trq_final_enable[1] * pc_trq[1];
+        Trq_m_ref[2] = enable_cat * Trq_final_enable[2] * pc_trq[2];
+        Trq_m_ref[3] = enable_cat * Trq_final_enable[3] * pc_trq[3];
     }
 
     // Velocity targets
@@ -362,7 +362,7 @@ void CtrlMaster::safetyLimitations()
     checkTemperaturesMotors();
     checkTemperaturesInverters();
     checkIxt();
-    if (brake > 0.0)
+    if (command <= 0.0)
         checkAngularVelocity();
     else 
     {
@@ -371,9 +371,9 @@ void CtrlMaster::safetyLimitations()
     }
 
     Trq_m_ref[0] = Trq_m_ref[0] * temp_factor_mot[0] * temp_factor_inverter[0] * ixt_factor[0] * vel_factor[0];
-    Trq_m_ref[1] = Trq_m_ref[1] * temp_factor_mot[1] * temp_factor_inverter[1] * ixt_factor[0] * vel_factor[0];
-    Trq_m_ref[2] = Trq_m_ref[2] * temp_factor_mot[2] * temp_factor_inverter[2] * ixt_factor[1] * vel_factor[1];
-    Trq_m_ref[3] = Trq_m_ref[3] * temp_factor_mot[3] * temp_factor_inverter[3] * ixt_factor[1] * vel_factor[1];
+    Trq_m_ref[1] = Trq_m_ref[1] * temp_factor_mot[1] * temp_factor_inverter[1] * ixt_factor[1] * vel_factor[0];
+    Trq_m_ref[2] = Trq_m_ref[2] * temp_factor_mot[2] * temp_factor_inverter[2] * ixt_factor[2] * vel_factor[1];
+    Trq_m_ref[3] = Trq_m_ref[3] * temp_factor_mot[3] * temp_factor_inverter[3] * ixt_factor[3] * vel_factor[1];
 }
 
 void CtrlMaster::checkTemperaturesMotors()
@@ -394,19 +394,19 @@ void CtrlMaster::checkTemperaturesInverters()
 
 void CtrlMaster::checkIxt()
 {
-    for (size_t axle = 0; axle < 2; ++axle)
-        // ixt_factor[axle] = (Ixt[axle] >= 0.0) ? 1.0 : 0.0;
-        ixt_factor[axle] = 1.0;
+    for (size_t wheel = 0; wheel < 4; ++wheel)
+        ixt_factor[wheel] = 1.0;
+        // ixt_factor[wheel] = (Ixt[wheel] >= 0.0) ? 1.0 : 0.0;
 }
 
 void CtrlMaster::checkAngularVelocity()
 {
-    int velocity_enable;
+    double velocity_enable;
     if ((Vel_m_actual[0] > 350 * M_PI / 30 && Vel_m_actual[1] > 350 * M_PI / 30) ||
         (Vel_m_actual[2] > 350 * M_PI / 30 && Vel_m_actual[3] > 350 * M_PI / 30))
-        velocity_enable = 1;
+        velocity_enable = 1.0;
     else
-        velocity_enable = 0;
+        velocity_enable = 0.0;
 
     double min_vel_r = min(Vel_m_actual[0], Vel_m_actual[1]);
     double min_vel_f = min(Vel_m_actual[2], Vel_m_actual[3]);
@@ -436,7 +436,7 @@ void CtrlMaster::checkAngularVelocity()
 
 void CtrlMaster::publish()
 {
-    // Publish
+    // Publish Motor Inputs
     shrd_msgs::MotorInput msg;
     msg.header.stamp = ros::Time::now();
 
@@ -467,4 +467,10 @@ void CtrlMaster::publish()
     // Publish Master
     ctrl_msgs::Master msg_master;
     msg_master.header.stamp = ros::Time::now();
+
+    msg_master.frontLeftTorque = Trq_m_ref[0];
+    msg_master.frontRightTorque = Trq_m_ref[1];
+    msg_master.rearLeftTorque = Trq_m_ref[2];
+    msg_master.rearRightTorque = Trq_m_ref[3];
+    CtrlMaster_Pub.publish(msg_master);
 }

@@ -54,18 +54,18 @@ public:
     ros::Timer calculationTimer;
 
     // Flags
-    bool enable_cat, enable_tv, enable_rb, enable_pc, enable_tc, awd, dv, ev, first_time, first_time_enable_motors,
+    bool enable_tv, enable_rb, enable_pc, enable_tc, awd, dv, ev, first_time, first_time_enable_motors,
         first_time_throttle, rb_enable, pc_enable, enable_motor;
     bool callbacks_arrived, rb_arrived, pc_arrived, tc_arrived, tv_arrived, fl_arrived, fr_arrived, rl_arrived,
         rr_arrived, throttle_arrived, brake_arrived, as_commands_arrived;
 
     // Parameters
-    double freq, i, r, ts, safety_gas, safety_brake, soc_neg_limit, brake_min, brake_max;
+    double freq, i, r, ts, safety_gas, safety_brake, soc_neg_limit, brake_min, brake_max, enable_cat;
     double vel_safety_1 = 100.0 * M_PI / 30, vel_safety_2 = 500.0 * M_PI / 30, vel_safety_3 = 1000.0 * M_PI / 30;
     int n_motors;
 
     // Variables
-    double throttle, brake;
+    double throttle, brake, command;
 
     // Limitations
     double Trq_m_max, Trq_w_max, Fx_w_max, Fx_v_max, Vel_m_max;
