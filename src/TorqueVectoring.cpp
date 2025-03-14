@@ -24,9 +24,8 @@ void TorqueVectoring::setup(ros::NodeHandle *nh)
     nh->param<double>("/CTRL/vhcl/nr", nr, 4.0);
     nh->param<double>("/CTRL/vhcl/mud", mud, 0.45);
     nh->param<double>("/CTRL/vhcl/rm", rm, 0.0779);
-    nh->param<double>("/CTRL/TV/Tunning", tunning, 1.0);
-    nh->param<double>("/CTRL/TV/kp", kp, 1.0);
-    nh->param<double>("/CTRL/TV/ki", ki, 0.0);
+    nh->param<double>("/CTRL/TV/vp", vp, 1.0);
+    nh->param<double>("/CTRL/TV/tn", tn, 1.0);
     nh->param<double>("/CTRL/TV/BrakeFactor", brake_factor, 0.25);
     nh->param<double>("/CTRL/TV/BrakeThMin", brake_min, 0.2);
     nh->param<double>("/CTRL/TV/BrakeThMax", brake_max, 0.7);
@@ -59,8 +58,8 @@ void TorqueVectoring::setup(ros::NodeHandle *nh)
                                                         &TorqueVectoring::flmotorCallback, this);
     frmotor_Sub = nh->subscribe<shrd_msgs::MotorOutput>("/EL/Inverter/FrontRightMotor", 1,
                                                         &TorqueVectoring::frmotorCallback, this);
-    rlmotor_Sub = nh->subscribe<shrd_msgs::MotorOutput>("/EL/Inverter/RearLeftMotor", 1, 
-                                                        &TorqueVectoring::rlmotorCallback, this);
+    rlmotor_Sub =
+        nh->subscribe<shrd_msgs::MotorOutput>("/EL/Inverter/RearLeftMotor", 1, &TorqueVectoring::rlmotorCallback, this);
     rrmotor_Sub = nh->subscribe<shrd_msgs::MotorOutput>("/EL/Inverter/RearRightMotor", 1,
                                                         &TorqueVectoring::rrmotorCallback, this);
     battery_Sub = nh->subscribe<el_msgs::BatteryStatus>("/EL/Accumulator/AccumulatorStatus", 10,
@@ -70,6 +69,8 @@ void TorqueVectoring::setup(ros::NodeHandle *nh)
     soc_Sub = nh->subscribe<shrd_msgs::StateOfCharge>("/EL/Accumulator/SoC", 10, &TorqueVectoring::socCallback, this);
     rb_Sub =
         nh->subscribe<ctrl_msgs::RegenerativeBrake>("/CTRL/RegenerativeBrake", 10, &TorqueVectoring::rbCallback, this);
+    carmode_Sub =
+        nh->subscribe<shrd_msgs::CarMode>("/EL/Dashboard/CarMode", 10, &TorqueVectoring::carModeCallback, this);
     torqueVectoring_Pub = nh->advertise<ctrl_msgs::TorqueVectoring>("/CTRL/TorqueVectoring", 10, true);
     plausability_Pub = nh->advertise<ctrl_msgs::PowerControl>("/CTRL/Plausability", 10, true);
 
@@ -77,7 +78,10 @@ void TorqueVectoring::setup(ros::NodeHandle *nh)
     n_motors = (awd) ? 4 : 2; // number of motors
     ev = !dv;                 // EV or DV mode
     t = (tr + tf) / 2;        // track width
-    kw = 1 / kp;              // anti-windup gain
+    kp = vp;
+    ki = vp / tn;
+    kw = 1 / kp; // anti-windup gain
+    alpha = 1.0;
     first_time = true;
     reset = true;
     callbacks_arrived = false;
@@ -103,6 +107,7 @@ void TorqueVectoring::setup(ros::NodeHandle *nh)
     previous_command = 0.0;
     plausability = 1;
     intensity_target = 0.0;
+    carmode = 0;
 
     calculationTimer = nh->createTimer(ros::Duration(ts), &TorqueVectoring::calculationTimerCallback, this);
     calculationTimer.stop();
@@ -321,6 +326,12 @@ void TorqueVectoring::rbCallback(const ctrl_msgs::RegenerativeBrake::ConstPtr &m
     intensity_target = msg->predictedIdc;
 }
 
+void TorqueVectoring::carModeCallback(const shrd_msgs::CarMode::ConstPtr &msg) 
+{ 
+    int mode = msg->carMode_;
+    carmode = min(10, mode); 
+}
+
 // Limitations that apply to the four motors
 void TorqueVectoring::safetyCommand()
 {
@@ -331,18 +342,24 @@ void TorqueVectoring::safetyCommand()
     else if (throttle >= 0.0)
         new_command = throttle;
 
+    // If mode acceleration, with little throttle we interpret as full throttle
+    if (carmode == 7 && new_command > 0.3)
+        new_command = 1.0;
+    else if (new_command > 0.9) // this is to avoid mechanical free plays in the throttle
+        new_command = 1.0;
+
     // Filter the command
-    command = new_command; // command + alpha_c * (new_command - command);
-    
+    command = command + alpha_c * (new_command - command);
+
     // Limit the slope of the command
     double diff = (command - previous_command) / ts;
 
-    if (diff < -max_slope_braking && previous_command < 0.0)
-        command = previous_command - max_slope_braking;
+    if (previous_command < 0.0 && diff < -max_slope_braking)
+        command = previous_command - max_slope_braking * ts;
     else if (diff > max_slope_command)
-        command = previous_command + max_slope_command;
+        command = previous_command + max_slope_command * ts;
     else if (diff < -max_slope_command)
-        command = previous_command - max_slope_command;
+        command = previous_command - max_slope_command * ts;
 
     checkPlausability();
     command *= plausability;
@@ -365,10 +382,10 @@ void TorqueVectoring::safetyCommand()
 void TorqueVectoring::checkPlausability()
 {
     // state 0 -> plausability on | state 1 -> plausability off
-    if (plausability == 1 && throttle > safety_gas && brake > safety_brake)
-        plausability = 0;
-    else if (plausability == 0 && throttle < safety_gas && brake < safety_brake)
-        plausability = 1;
+    if (plausability == 1.0 && throttle > safety_gas && brake > safety_brake)
+        plausability = 0.0;
+    else if (plausability == 0.0 && throttle < safety_gas && brake < safety_brake)
+        plausability = 1.0;
     else
         plausability = plausability;
 
@@ -399,15 +416,17 @@ void TorqueVectoring::calculateMaxTorques()
     // Max torques due to motor curve
     for (size_t wheel = 4 - n_motors; wheel < 4; ++wheel)
     {
-        Trq_m_limit[wheel] = Trq_m_max; // min(Trq_m_curve(Vel_m_actual[wheel]), Trq_m_max);
+        Trq_m_limit[wheel] = Trq_m_max;             // min(Trq_m_curve(Vel_m_actual[wheel]), Trq_m_max);
         Trq_m_limit_regen[wheel] = Trq_m_max_regen; // min(Trq_m_curve(Vel_m_actual[wheel]), Trq_m_max_regen);
     }
     double Trq_m_total_limit = Trq_m_limit[0] + Trq_m_limit[1] + Trq_m_limit[2] + Trq_m_limit[3];
-    double Trq_m_total_limit_regen = Trq_m_limit_regen[0] + Trq_m_limit_regen[1] + Trq_m_limit_regen[2] + Trq_m_limit_regen[3];
-    
+    double Trq_m_total_limit_regen =
+        Trq_m_limit_regen[0] + Trq_m_limit_regen[1] + Trq_m_limit_regen[2] + Trq_m_limit_regen[3];
+
     // Modify max forces accordingly
     Fx_v_max = Trq_m_total_limit * i / r;
     Fx_v_max_regen = Trq_m_total_limit_regen * i / r;
+    cout << "Fx v max: " << Fx_v_max << " Fx v max regen: " << Fx_v_max_regen << endl;
 
     // Limit max moment
     double Trq_w_l_limit = (Trq_m_limit[0] + Trq_m_limit[2]) * i;
@@ -415,6 +434,7 @@ void TorqueVectoring::calculateMaxTorques()
     double Trq_w_l_limit_regen = (Trq_m_limit_regen[0] + Trq_m_limit_regen[2]) * i;
     double Trq_w_r_limit_regen = (Trq_m_limit_regen[1] + Trq_m_limit_regen[3]) * i;
     Mz_max = t / (2 * r) * min(Trq_w_l_limit + Trq_w_r_limit_regen, Trq_w_r_limit + Trq_w_l_limit_regen);
+    cout << "Mz max: " << Mz_max << endl;
 }
 
 void TorqueVectoring::forceRef()
@@ -427,6 +447,7 @@ void TorqueVectoring::forceRef()
     }
     else
         Fx_ref = Fx_v_max * command;
+    cout << "Fx ref: " << Fx_ref << endl;
 }
 
 void TorqueVectoring::calculateYawRateRef()
@@ -434,6 +455,7 @@ void TorqueVectoring::calculateYawRateRef()
     // double new_yawrate_ref = (vx * tan(steering) * cos(atan((lr * tan(steering)) / (lf + lr)))) / (lf + lr);
     double new_yawrate_ref = vx * steering / ((1 + Ku * vx * vx) * (lf + lr));
     yawrate_ref = new_yawrate_ref;
+    cout << "Yawrate ref: " << yawrate_ref << endl;
     // yawrate_ref = yawrate_ref + alpha_r * (new_yawrate_ref - yawrate_ref);
     Mz_ff = w_ff * 0.0; // possible feedforward through lut
 }
@@ -442,42 +464,61 @@ void TorqueVectoring::yawRateControl()
 {
     resetIntegral();
     error = yawrate_ref - yawrate_actual;
-    integral += (error + kw * anti_windup_mz) * ki * ts;
+    integral += error * ki * ts; //(error + kw * anti_windup_mz) * ki * ts;
 
     Mz_fb = kp * error + integral;
     Mz_ref = Mz_fb + Mz_ff;
+    cout << "Mz ref: " << Mz_ref << endl;
 }
 
 void TorqueVectoring::prioritizeCommands()
 {
+    // Alpha balances between prioritizing Mz vs Fx commands
+    if (fabs(steering) < 0.1)
+        alpha = 1.0;
+    else if (fabs(steering) < 0.4)
+        alpha = 1.0 - 0.5 / 0.3 * (fabs(steering) - 0.1);
+    else
+        alpha = 0.5;
+    cout << "Alpha: " << alpha << endl;
+
     if (command < 0.0)
     {
-        if (enable_tv && brake_vectoring)
+        // Limit Mz if brake vectoring and EV
+        if (enable_tv && brake_vectoring && ev)
         {
             Mz_limit = Mz_max / Fx_v_max_regen * (Fx_v_max_regen + Fx_ref);
-            if (steering >= -0.3 && steering <= 0.3)
+            if (fabs(steering) <= 0.3)
                 Mz_limit = 0.0;
             else
-                Mz_limit = min(Mz_max * brake_factor / (0.46 - 0.36) * (fabs(steering) - 0.36), Mz_limit);
+                Mz_limit = min(Mz_max * brake_factor * (fabs(steering) - 0.3) / (0.46 - 0.3), Mz_limit);
+        }
+        else if (enable_tv && brake_vectoring && dv) // Limit Mz if brake vectoring and DV
+        {
+            // Fx if we prioritize Mz, and Mz if we prioritize Fx
+            double Mz_prior_fx = (Fx_v_max_regen - fabs(Fx_ref)) * Mz_max / Fx_v_max_regen;
+            double Fx_prior_mz = -Fx_v_max_regen / Mz_max * fabs(Mz_ref) + Fx_v_max_regen;
+
+            // Final reference values
+            Mz_limit = (Mz_prior_fx - fabs(Mz_ref)) * alpha + fabs(Mz_ref);
+            Fx_ref = -min((fabs(Fx_ref) - Fx_prior_mz) * alpha + Fx_prior_mz, fabs(Fx_ref));
+            cout << "Mz limit: " << Mz_limit << " Fx ref: " << Fx_ref << endl;
         }
         else
             Mz_limit = 0.0;
     }
-    else 
+    else
     {
         if (enable_tv)
         {
-            // Alpha balances between prioritizing Mz vs Fx commands
-            // double alpha = calculateAlpha();
-            double alpha = 1.0;
-
             // Fx if we prioritize Mz, and Mz if we prioritize Fx
-            double Fx_prior_mz = - Fx_v_max / Mz_max * Mz_ref + Fx_v_max;
             double Mz_prior_fx = (Fx_v_max - Fx_ref) * Mz_max / Fx_v_max;
+            double Fx_prior_mz = -Fx_v_max / Mz_max * fabs(Mz_ref) + Fx_v_max;
 
             // Final reference values
-            Mz_limit = min((Mz_prior_fx - Mz_ref) * alpha + Mz_ref, Mz_ref);
+            Mz_limit = (Mz_prior_fx - fabs(Mz_ref)) * alpha + fabs(Mz_ref);
             Fx_ref = min((Fx_ref - Fx_prior_mz) * alpha + Fx_prior_mz, Fx_ref);
+            cout << "Mz limit: " << Mz_limit << " Fx ref: " << Fx_ref << endl;
         }
         else
             Mz_limit = 0.0;
@@ -486,11 +527,17 @@ void TorqueVectoring::prioritizeCommands()
     Mz_ref_sat = (Mz_ref > 0) ? min(Mz_ref, Mz_limit) : max(Mz_ref, -Mz_limit);
 
     // Limit Mz due to small velocities
-    Mz_ref_sat = (vx < 4.0) ? max(0.0, Mz_ref_sat * (vx - 2.5) / 1.5) : Mz_ref_sat;
+    if (vx < 3.5)
+        Mz_ref_sat = 0.0;
+    else if (vx < 5.0)
+        Mz_ref_sat = Mz_ref_sat * (vx - 3.5) / 1.5;
+    else
+        Mz_ref_sat = Mz_ref_sat;
 
     // Limit Mz with plausability, temp_factor_bat and soc_factor
     // This is because command only affects Fx_ref
     Mz_ref_sat *= plausability * temp_factor_bat * soc_factor;
+    cout << "Mz ref sat: " << Mz_ref_sat << endl;
 
     anti_windup_mz += (Mz_ref_sat > 0) ? (Mz_ref_sat - Mz_ref) : (Mz_ref_sat + Mz_ref);
 }
@@ -500,72 +547,105 @@ void TorqueVectoring::allocateTorque()
     // Torque allocator
     Trq_r = r * (Fx_ref + Mz_ref_sat * (2 / t)) / 2;
     Trq_l = r * (Fx_ref - Mz_ref_sat * (2 / t)) / 2;
+    cout << "Trq_r: " << Trq_r << " Trq_l: " << Trq_l << endl;
 
     if (awd)
     {
+        Trq_w_ref[0] = Trq_l * (Fz_w_actual[0] / Fz_left);  // FL
+        Trq_w_ref[1] = Trq_r * (Fz_w_actual[1] / Fz_right); // FR
+        Trq_w_ref[2] = Trq_l * (Fz_w_actual[2] / Fz_left);  // RL
+        Trq_w_ref[3] = Trq_r * (Fz_w_actual[3] / Fz_right); // RR
+
+        Trq_m_ref[0] = Trq_w_ref[0] / i; // FL
+        Trq_m_ref[1] = Trq_w_ref[1] / i; // FR
+        Trq_m_ref[2] = Trq_w_ref[2] / i; // RL
+        Trq_m_ref[3] = Trq_w_ref[3] / i; // RR
+
         if (command >= 0)
         {
-            Trq_w_ref[0] = Trq_l * (Fz_w_actual[0] / Fz_left);  // FL
-            Trq_w_ref[1] = Trq_r * (Fz_w_actual[1] / Fz_right); // FR
-            Trq_w_ref[2] = Trq_l * (Fz_w_actual[2] / Fz_left);  // RL
-            Trq_w_ref[3] = Trq_r * (Fz_w_actual[3] / Fz_right); // RR
-
-            Trq_m_ref[0] = Trq_w_ref[0] / i; // FL
-            Trq_m_ref[1] = Trq_w_ref[1] / i; // FR
-            Trq_m_ref[2] = Trq_w_ref[2] / i; // RL
-            Trq_m_ref[3] = Trq_w_ref[3] / i; // RR
-
+            // Limit left axle torque
             if (Trq_m_ref[0] > Trq_m_max)
             {
-                double leftover_left = Trq_m_ref[0] - Trq_m_ref[2];
+                double leftover_left = Trq_m_ref[0] - Trq_m_max;
                 Trq_m_ref[0] = Trq_m_max;
                 Trq_m_ref[2] = Trq_m_ref[2] + leftover_left;
+
+                // without leftover
+                // Trq_m_ref[0] = Trq_m_max;
+                // Trq_m_ref[2] = min(Trq_m_max * Fz_rear / Fz_front, Trq_m_max);
             }
             else if (Trq_m_ref[2] > Trq_m_max)
             {
-                double leftover_left = Trq_m_ref[2] - Trq_m_ref[0];
+                double leftover_left = Trq_m_ref[2] - Trq_m_max;
                 Trq_m_ref[2] = Trq_m_max;
                 Trq_m_ref[0] = Trq_m_ref[0] + leftover_left;
-            }
-            else if (Trq_m_ref[1] > Trq_m_max)
-            {
-                double leftover_right = Trq_m_ref[1] - Trq_m_ref[3];
-                Trq_m_ref[1] = Trq_m_max;
-                Trq_m_ref[3] = Trq_m_ref[3] + leftover_right;
-            }
-            else if (Trq_m_ref[3] > Trq_m_max)
-            {
-                double leftover_right = Trq_m_ref[3] - Trq_m_ref[1];
-                Trq_m_ref[3] = Trq_m_max;
-                Trq_m_ref[1] = Trq_m_ref[1] + leftover_right;
-            }
-        }
-        else
-        {
-            Trq_w_ref[0] = Trq_l * (Fz_w_actual[0] / Fz_left);  // FL
-            Trq_w_ref[1] = Trq_r * (Fz_w_actual[1] / Fz_right); // FR
-            Trq_w_ref[2] = Trq_l * (Fz_w_actual[2] / Fz_left);  // RL
-            Trq_w_ref[3] = Trq_r * (Fz_w_actual[3] / Fz_right); // RR
 
-            Trq_m_ref[0] = Trq_w_ref[0] / i; // FL
-            Trq_m_ref[1] = Trq_w_ref[1] / i; // FR
-            Trq_m_ref[2] = Trq_w_ref[2] / i; // RL
-            Trq_m_ref[3] = Trq_w_ref[3] / i; // RR
-
-            if (Trq_m_ref[0] < -Trq_m_max_regen)
+                // without leftover
+                // Trq_m_ref[2] = Trq_m_max;
+                // Trq_m_ref[0] = min(Trq_m_max * Fz_front / Fz_rear, Trq_m_max);
+            }
+            else if (Trq_m_ref[0] < -Trq_m_max_regen)
             {
                 Trq_m_ref[0] = -Trq_m_max_regen;
                 Trq_m_ref[2] = max(-Trq_m_max_regen * Fz_rear / Fz_front, -Trq_m_max_regen);
+            }
+            else if (Trq_m_ref[2] < -Trq_m_max_regen)
+            {
+                Trq_m_ref[2] = -Trq_m_max_regen;
+                Trq_m_ref[0] = max(-Trq_m_max_regen * Fz_front / Fz_rear, -Trq_m_max_regen);
+            }
+
+            // Limit right axle torque
+            if (Trq_m_ref[1] > Trq_m_max)
+            {
+                double leftover_right = Trq_m_ref[1] - Trq_m_max;
+                Trq_m_ref[1] = Trq_m_max;
+                Trq_m_ref[3] = Trq_m_ref[3] + leftover_right;
+
+                // without leftover
+                // Trq_m_ref[1] = Trq_m_max;
+                // Trq_m_ref[3] = min(Trq_m_max * Fz_rear / Fz_front, Trq_m_max);
+            }
+            else if (Trq_m_ref[3] > Trq_m_max)
+            {
+                double leftover_right = Trq_m_ref[3] - Trq_m_max;
+                Trq_m_ref[3] = Trq_m_max;
+                Trq_m_ref[1] = Trq_m_ref[1] + leftover_right;
+
+                // without leftover
+                // Trq_m_ref[3] = Trq_m_max;
+                // Trq_m_ref[1] = min(Trq_m_max * Fz_front / Fz_rear, Trq_m_max);
             }
             else if (Trq_m_ref[1] < -Trq_m_max_regen)
             {
                 Trq_m_ref[1] = -Trq_m_max_regen;
                 Trq_m_ref[3] = max(-Trq_m_max_regen * Fz_rear / Fz_front, -Trq_m_max_regen);
             }
+            else if (Trq_m_ref[3] < -Trq_m_max_regen)
+            {
+                Trq_m_ref[3] = -Trq_m_max_regen;
+                Trq_m_ref[1] = max(-Trq_m_max_regen * Fz_front / Fz_rear, -Trq_m_max_regen);
+            }
+        }
+        else
+        {
+            // Limit left axle torque
+            if (Trq_m_ref[0] < -Trq_m_max_regen)
+            {
+                Trq_m_ref[0] = -Trq_m_max_regen;
+                Trq_m_ref[2] = max(-Trq_m_max_regen * Fz_rear / Fz_front, -Trq_m_max_regen);
+            }
             else if (Trq_m_ref[2] < -Trq_m_max_regen)
             {
                 Trq_m_ref[2] = -Trq_m_max_regen;
                 Trq_m_ref[0] = max(-Trq_m_max_regen * Fz_front / Fz_rear, -Trq_m_max_regen);
+            }
+
+            // Limit right axle torque
+            if (Trq_m_ref[1] < -Trq_m_max_regen)
+            {
+                Trq_m_ref[1] = -Trq_m_max_regen;
+                Trq_m_ref[3] = max(-Trq_m_max_regen * Fz_rear / Fz_front, -Trq_m_max_regen);
             }
             else if (Trq_m_ref[3] < -Trq_m_max_regen)
             {
@@ -577,16 +657,23 @@ void TorqueVectoring::allocateTorque()
     else
     {
         // Si anessim 2WD s'ha de fer millor
-        Trq_w_ref[2] = Trq_l; // FL
-        Trq_w_ref[3] = Trq_r; // FR
+        Trq_w_ref[2] = Trq_l; // RL
+        Trq_w_ref[3] = Trq_r; // RR
 
-        Trq_m_ref[2] = max(min(Trq_w_ref[2] / i, Trq_m_max), -Trq_m_max_regen); // FL
-        Trq_m_ref[3] = max(min(Trq_w_ref[3] / i, Trq_m_max), -Trq_m_max_regen); // FR
+        Trq_m_ref[2] = Trq_w_ref[2] / i; // RL
+        Trq_m_ref[3] = Trq_w_ref[3] / i; // RR
 
+        // Limit left axle torque
         if (Trq_m_ref[2] > Trq_m_max)
             Trq_m_ref[2] = Trq_m_max;
-        else if (Trq_m_ref[3] > Trq_m_max)
+        else if (Trq_m_ref[2] < -Trq_m_max_regen)
+            Trq_m_ref[2] = -Trq_m_max_regen;
+
+        // Limit right axle torque
+        if (Trq_m_ref[3] > Trq_m_max)
             Trq_m_ref[3] = Trq_m_max;
+        else if (Trq_m_ref[3] < -Trq_m_max_regen)
+            Trq_m_ref[3] = -Trq_m_max_regen;
 
         Trq_m_ref[0] = Trq_m_ref[1] = 0.0;
     }
@@ -734,7 +821,7 @@ void TorqueVectoring::publish()
 {
     ctrl_msgs::TorqueVectoring msg;
     msg.header.stamp = ros::Time::now();
-    msg.desiredYawRate = vx * steering / ((1 + Ku * vx * vx) * (lf + lr)); //yawrate_ref;
+    msg.desiredYawRate = yawrate_ref;
     msg.errorYawRate = error;
     msg.feedForwardMz = Mz_ff;
     msg.feedBackMz = Mz_fb;
@@ -748,7 +835,7 @@ void TorqueVectoring::publish()
     msg.frontRightTorque = Trq_m_ref[1];
     msg.rearLeftTorque = Trq_m_ref[2];
     msg.rearRightTorque = Trq_m_ref[3];
-    msg.alpha1 = 0.0;
+    msg.alpha1 = alpha;
     msg.alpha2 = 0.0;
     msg.enableTV = enable_tv;
     msg.resetTV = reset;

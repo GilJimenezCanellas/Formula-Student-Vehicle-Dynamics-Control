@@ -15,6 +15,7 @@
 #include "shrd_msgs/MotorOutput.h"
 #include "shrd_msgs/Pressures.h"
 #include "shrd_msgs/StateOfCharge.h"
+#include "shrd_msgs/CarMode.h"
 
 // General includes
 #include <algorithm>
@@ -48,6 +49,7 @@ public:
     ros::Subscriber battery_Sub;
     ros::Subscriber soc_Sub;
     ros::Subscriber rb_Sub;
+    ros::Subscriber carmode_Sub;
 
     // Timers
     ros::Timer calculationTimer;
@@ -55,28 +57,29 @@ public:
     // Flags
     bool enable_tv, enable_rb, awd, dv, ev, first_time, reset, rb_enable, brake_vectoring, ideal_curve;
     bool callbacks_arrived, kin_arrived, dyn_arrived, imu_arrived, steering_arrived, throttle_arrived,
-        as_commands_arrived, brake_arrived, pressures_arrived, battery_arrived, soc_arrived, fl_arrived, 
-        fr_arrived, rl_arrived, rr_arrived;
+        as_commands_arrived, brake_arrived, pressures_arrived, battery_arrived, soc_arrived, fl_arrived, fr_arrived,
+        rl_arrived, rr_arrived;
 
     // Parameters
-    double freq, lr, lf, i, tr, tf, t, r, m, kp, ki, kw, ts, fc_yaw, alpha_r, fc_command, alpha_c, tunning,
-        brake_factor, brake_min, brake_max, w_ff, max_slope_command, safety_gas, safety_brake, ac, nf, nr, 
-        mud, rm, g, h_cog, Ku, max_slope_braking;
-    int n_motors, plausability;
+    double freq, lr, lf, i, tr, tf, t, r, m, vp, tn, kp, ki, kw, ts, fc_yaw, alpha_r, fc_command, alpha_c, tunning,
+        brake_factor, brake_min, brake_max, w_ff, max_slope_command, safety_gas, safety_brake, ac, nf, nr, mud, rm, g,
+        h_cog, Ku, max_slope_braking, alpha;
+    int n_motors, carmode;
 
     // Variables
     double vx, yawrate_actual, yawrate_ref, steering, throttle, brake, Fx_ref, Trq_r, Trq_l, Fz_right, Fz_left,
         Fz_front, Fz_rear, Fz_total, Mz_ref, Mz_ff, Mz_fb, error, integral, Trq_r_max, Trq_l_max, Mz_limit, Mz_ref_sat,
         anti_windup_mz, command, previous_command, temp_factor_bat, soc_factor, soc, V_bat, T_bat, intensity_target,
         pressure_f, pressure_r, ax_el_target, Fx_total_f, Fx_el_f, ax_total_target, Fx_hy_actual_f, Fx_hy_actual_r,
-        Fx_el_r;
+        Fx_el_r, plausability;
 
     // Limitations
     double Trq_m_max, Trq_w_max, Trq_v_max, Fx_w_max, Fx_v_max, Trq_v_max_regen, Trq_l_max_regen, Trq_r_max_regen,
         Trq_w_max_regen, Trq_m_max_regen, Fx_v_max_regen, Fx_w_max_regen, Mz_max;
 
     // Arrays
-    vector<double> Fz_w_actual, Vel_m_actual, Trq_w_ref, Trq_m_ref, Trq_m_limit, Trq_m_limit_regen, pc_trq, rb_trq, tc_trq;
+    vector<double> Fz_w_actual, Vel_m_actual, Trq_w_ref, Trq_m_ref, Trq_m_limit, Trq_m_limit_regen, pc_trq, rb_trq,
+        tc_trq;
 
     // Callbacks
     void modeCallback(const ctrl_msgs::ModeParameters::ConstPtr &msg);
@@ -96,6 +99,7 @@ public:
     void batteryStatusCallback(const el_msgs::BatteryStatus::ConstPtr &msg);
     void socCallback(const shrd_msgs::StateOfCharge::ConstPtr &msg);
     void rbCallback(const ctrl_msgs::RegenerativeBrake::ConstPtr &msg);
+    void carModeCallback(const shrd_msgs::CarMode::ConstPtr &msg);
     void calculationTimerCallback(const ros::TimerEvent &event);
 
     // Publish function
