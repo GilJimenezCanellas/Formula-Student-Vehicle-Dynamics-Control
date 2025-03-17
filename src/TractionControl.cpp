@@ -36,8 +36,6 @@ void TractionControl::setup(ros::NodeHandle *nh)
                                                         &TractionControl::rlmotorCallback, this);
     rrmotor_Sub = nh->subscribe<shrd_msgs::MotorOutput>("/EL/Inverter/RearRightMotor", 1,
                                                         &TractionControl::rrmotorCallback, this);
-    battery_Sub = nh->subscribe<el_msgs::BatteryStatus>("/EL/Accumulator/AccumulatorStatus", 10,
-                                                        &TractionControl::batteryStatusCallback, this);
     pc_Sub = nh->subscribe<ctrl_msgs::PowerControl>("/CTRL/PowerControl", 10, &TractionControl::pcCallback, this);
     tv_Sub = nh->subscribe<ctrl_msgs::TorqueVectoring>("/CTRL/TorqueVectoring", 10, &TractionControl::tvCallback, this);
     TractionControl_Pub = nh->advertise<ctrl_msgs::TractionControl>("/CTRL/TractionControl", 10, true);
@@ -51,7 +49,6 @@ void TractionControl::setup(ros::NodeHandle *nh)
     fr_arrived = false;
     rl_arrived = false;
     rr_arrived = false;
-    battery_arrived = false;
     pc_arrived = false;
     enable_control = false;
 
@@ -71,7 +68,6 @@ void TractionControl::setup(ros::NodeHandle *nh)
     SA_w_actual.resize(4);
     SR_w_actual.resize(4);
     Vel_m_actual.resize(4);
-    offset.resize(4);
     error.resize(4);
     integral.resize(4);
     anti_windup.resize(4);
@@ -103,7 +99,7 @@ void TractionControl::modeCallback(const ctrl_msgs::ModeParameters::ConstPtr &ms
     Trq_m_max_regen = Trq_w_max_regen / i;            // Maximum motor regen torque (Nm)
     if (!callbacks_arrived)
     {
-        bool essential_callbacks = kin_arrived && dyn_arrived && battery_arrived && pc_arrived;
+        bool essential_callbacks = kin_arrived && dyn_arrived && pc_arrived;
         if (awd)
             callbacks_arrived = essential_callbacks && fl_arrived && fr_arrived && rl_arrived && rr_arrived;
         else
@@ -177,15 +173,6 @@ void TractionControl::motorsCallback(const shrd_msgs::MotorOutput::ConstPtr &msg
     Vel_m_actual[n_motor] = msg->actualVelocity;
 }
 
-void TractionControl::batteryStatusCallback(const el_msgs::BatteryStatus::ConstPtr &msg)
-{
-    V_bat = msg->Vbat;
-    I_bat = msg->Current;
-    P_bat = V_bat * I_bat;
-    if (!battery_arrived)
-        battery_arrived = true;
-}
-
 void TractionControl::pcCallback(const ctrl_msgs::PowerControl::ConstPtr &msg)
 {
     Trq_pc[0] = msg->frontLeftTorque;
@@ -233,8 +220,7 @@ void TractionControl::calculateVelLimit()
 {
     if (tc_enable_mode && vel_enable)
     {
-        offset[wheel] = (lowest_margin > Vx_w_actual[wheel]) ? -Vx_w_actual[wheel] + lowest_margin : 0.0;
-        double Vel_linear_to_motor_offset = (Vx_w_actual[wheel] + offset[wheel]) * i / r;
+        double Vel_linear_to_motor_offset = max(Vx_w_actual[wheel], lowest_margin) * i / r;
         Vel_m_ref[wheel] = min(Vel_linear_to_motor_offset / (1 - SR_w_ref[wheel]), Vel_m_max);
     }
     else
