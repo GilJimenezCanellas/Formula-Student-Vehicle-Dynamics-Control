@@ -160,8 +160,8 @@ void PowerControl::distributeTorque()
     if (awd)
     {
         double rear_fz_ratio = Fz_r / Fz_total;
-        rear_torque = Trq_m_total_sat * rear_fz_ratio;
-        front_torque = Trq_m_total_sat * (1 - rear_fz_ratio);
+        front_torque = Trq_m_total_sat * rear_fz_ratio;
+        rear_torque = Trq_m_total_sat * (1 - rear_fz_ratio);
     }
     else
     {
