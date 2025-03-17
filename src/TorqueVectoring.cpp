@@ -100,6 +100,7 @@ void TorqueVectoring::setup(ros::NodeHandle *nh)
     soc_arrived = false;
     brake_arrived = false;
     enable_tv = false;
+    active_control = false;
     alpha_r = 1 - exp(-2 * M_PI * ts * fc_yaw);
     yawrate_ref = 0.0;
     alpha_c = 1 - exp(-2 * M_PI * ts * fc_command);
@@ -108,6 +109,7 @@ void TorqueVectoring::setup(ros::NodeHandle *nh)
     plausability = 1;
     intensity_target = 0.0;
     carmode = 0;
+    timer_reset = 0.0;
 
     calculationTimer = nh->createTimer(ros::Duration(ts), &TorqueVectoring::calculationTimerCallback, this);
     calculationTimer.stop();
@@ -118,9 +120,6 @@ void TorqueVectoring::setup(ros::NodeHandle *nh)
     Trq_m_ref.resize(4);
     Trq_m_limit.resize(4);
     Trq_m_limit_regen.resize(4);
-    pc_trq.resize(4);
-    rb_trq.resize(4);
-    tc_trq.resize(4);
 }
 
 void TorqueVectoring::calculationTimerCallback(const ros::TimerEvent &event)
@@ -326,10 +325,10 @@ void TorqueVectoring::rbCallback(const ctrl_msgs::RegenerativeBrake::ConstPtr &m
     intensity_target = msg->predictedIdc;
 }
 
-void TorqueVectoring::carModeCallback(const shrd_msgs::CarMode::ConstPtr &msg) 
-{ 
+void TorqueVectoring::carModeCallback(const shrd_msgs::CarMode::ConstPtr &msg)
+{
     int mode = msg->carMode_;
-    carmode = min(10, mode); 
+    carmode = min(10, mode);
 }
 
 // Limitations that apply to the four motors
@@ -462,12 +461,32 @@ void TorqueVectoring::calculateYawRateRef()
 
 void TorqueVectoring::yawRateControl()
 {
-    resetIntegral();
-    error = yawrate_ref - yawrate_actual;
-    integral += error * ki * ts; //(error + kw * anti_windup_mz) * ki * ts;
+    // repas logica
+    if (timer_reset > 0.1 && active_control)
+    {
+        active_control = false;
+        integral = 0.0;
+        anti_windup_mz = 0.0;
+        timer_reset = 0.0;
+        reset = true;
+    }
+    else if (fabs(steering) < 0.08 && active_control)
+        timer_reset += ts;
+    else if (fabs(steering) >= 0.08 && active_control)
+        timer_reset = 0.0;
+    else if (fabs(steering) > 0.1 && vx > 4.0 && !active_control)
+        active_control = true;
 
-    Mz_fb = kp * error + integral;
-    Mz_ref = Mz_fb + Mz_ff;
+    if (active_control)
+    {
+        error = yawrate_ref - yawrate_actual;
+        integral += error * ki * ts; //(error + kw * anti_windup_mz) * ki * ts;
+
+        Mz_fb = kp * error + integral;
+        Mz_ref = Mz_fb + Mz_ff;
+    }
+    else 
+        Mz_ref = 0.0;
     cout << "Mz ref: " << Mz_ref << endl;
 }
 
@@ -803,18 +822,6 @@ double TorqueVectoring::computeIdealForceFront()
 double TorqueVectoring::computeIdealDecc(double Fx_front)
 {
     return (-lr * g / (2.0 * h_cog)) + sqrt(pow(lr * g / (2.0 * h_cog), 2) + ((lf + lr) * g / (m * h_cog)) * Fx_front);
-}
-
-void TorqueVectoring::resetIntegral()
-{
-    if (steering > -0.1 && steering < 0.1)
-    {
-        integral = 0.0;
-        anti_windup_mz = 0.0;
-        reset = true;
-    }
-    else
-        reset = false;
 }
 
 void TorqueVectoring::publish()
