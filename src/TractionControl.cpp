@@ -8,7 +8,7 @@ void TractionControl::setup(ros::NodeHandle *nh)
     nh->param<bool>("CTRL/AWD", awd, true);
     nh->param<bool>("/CTRL/TC/TrqEnable", trq_enable, true);
     nh->param<bool>("/CTRL/TC/VelEnable", vel_enable, true);
-    nh->param<double>("/CTRL/freq/TractionControl", freq, 200.0);
+    nh->param<double>("/CTRL/freq/TractionControl", freq, 100.0);
     nh->param<double>("/CTRL/TC/SR_Des", SR_Des, 0.13);
     nh->param<double>("/CTRL/TC/SR_factor", SR_factor, 0.0);
     nh->param<double>("/CTRL/TC/LowestMargin", lowest_margin, 4.3);
@@ -32,8 +32,8 @@ void TractionControl::setup(ros::NodeHandle *nh)
                                                         &TractionControl::flmotorCallback, this);
     frmotor_Sub = nh->subscribe<shrd_msgs::MotorOutput>("/EL/Inverter/FrontRightMotor", 1,
                                                         &TractionControl::frmotorCallback, this);
-    rlmotor_Sub = nh->subscribe<shrd_msgs::MotorOutput>("/EL/Inverter/RearLeftMotor", 1,
-                                                        &TractionControl::rlmotorCallback, this);
+    rlmotor_Sub =
+        nh->subscribe<shrd_msgs::MotorOutput>("/EL/Inverter/RearLeftMotor", 1, &TractionControl::rlmotorCallback, this);
     rrmotor_Sub = nh->subscribe<shrd_msgs::MotorOutput>("/EL/Inverter/RearRightMotor", 1,
                                                         &TractionControl::rrmotorCallback, this);
     pc_Sub = nh->subscribe<ctrl_msgs::PowerControl>("/CTRL/PowerControl", 10, &TractionControl::pcCallback, this);
@@ -183,10 +183,7 @@ void TractionControl::pcCallback(const ctrl_msgs::PowerControl::ConstPtr &msg)
         pc_arrived = true;
 }
 
-void TractionControl::tvCallback(const ctrl_msgs::TorqueVectoring::ConstPtr &msg)
-{
-    command = msg->exitflag;
-}
+void TractionControl::tvCallback(const ctrl_msgs::TorqueVectoring::ConstPtr &msg) { command = msg->exitflag; }
 
 void TractionControl::masterCallback(const ctrl_msgs::Master::ConstPtr &msg)
 {
@@ -198,9 +195,9 @@ void TractionControl::masterCallback(const ctrl_msgs::Master::ConstPtr &msg)
 
 void TractionControl::enableControl()
 {
-    if (command > 0 && !enable_control)
+    if (command > 0.1 && !enable_control)
         enable_control = true;
-    else if (command <= 0 && enable_control)
+    else if (command <= 0.1 && enable_control)
     {
         enable_control = false;
         for (wheel = 0; wheel < 4; ++wheel)
