@@ -8,12 +8,12 @@ void PowerControl::setup(ros::NodeHandle *nh)
     nh->param<bool>("CTRL/AWD", awd, true);
     nh->param<bool>("/CTRL/PC/DistributePower", distribute_power, true);
     nh->param<double>("/CTRL/PC/MaxPower", max_power, 80000);
-    nh->param<double>("/CTRL/freq/PowerControl", freq, 200.0);
-    nh->param<double>("/CTRL/PC/Vp", vp, 5e-5);
-    nh->param<double>("/CTRL/PC/Tn", tn, 5e-3);
+    nh->param<double>("/CTRL/freq/PowerControl", freq, 100.0);
+    nh->param<double>("/CTRL/PC/Vp", vp, 0.0002);
+    nh->param<double>("/CTRL/PC/Tn", tn, 0.005);
     nh->param<double>("/CTRL/PC/FactorLow", factor_low, 0.93);
     nh->param<double>("/CTRL/PC/FactorHigh", factor_high, 0.97);
-    nh->param<double>("/CTRL/PC/RampTime", ramp_time, 1.5);
+    nh->param<double>("/CTRL/PC/RampTime", ramp_time, 1.0);
     nh->param<double>("/CTRL/PC/StartRamp", start_ramp, 0.0);
 
     // Publishers, subscribers and timers
@@ -127,7 +127,7 @@ void PowerControl::enableControl()
 {
     if (P_bat / power_target > 0.8 && command > 0.0 && !enable_control)
         enable_control = true;
-    else if (P_bat / power_target <= 0.7 && enable_control)
+    else if (/*P_bat / power_target <= 0.7*/ command < 0.0 && enable_control)
         enable_control = false;
 }
 
@@ -136,13 +136,13 @@ void PowerControl::calculatePowerTarget()
     if (P_bat > power_target || timer_power_target > 0.0)
         timer_power_target += ts;
 
-    if (timer_power_target > start_ramp && timer_power_target < start_ramp + ramp_time)
+    if (timer_power_target < start_ramp)
+        power_target = max_power * factor_low;
+    else if (timer_power_target >= start_ramp && timer_power_target < start_ramp + ramp_time)
         power_target = max_power * (factor_high - factor_low) * (timer_power_target - start_ramp) / ramp_time +
                        factor_low * max_power;
     else if (timer_power_target >= start_ramp + ramp_time)
         power_target = max_power * factor_high;
-    else
-        power_target = max_power * factor_low;
 }
 
 void PowerControl::powerControl()
@@ -177,10 +177,10 @@ void PowerControl::distributeTorque()
     }
     else // if (!distribute_power && awd)
     {
-        Trq_m_ref[0] = Trq_tv[0] + Trq_m_total_sat / 2;
-        Trq_m_ref[1] = Trq_tv[1] + Trq_m_total_sat / 2;
-        Trq_m_ref[2] = Trq_tv[2];
-        Trq_m_ref[3] = Trq_tv[3];
+        Trq_m_ref[0] = Trq_tv[0] + Trq_m_total_sat / 4;
+        Trq_m_ref[1] = Trq_tv[1] + Trq_m_total_sat / 4;
+        Trq_m_ref[2] = Trq_tv[2] + Trq_m_total_sat / 4;
+        Trq_m_ref[3] = Trq_tv[3] + Trq_m_total_sat / 4;
     }
 }
 
@@ -203,16 +203,6 @@ void PowerControl::publish()
     msg.rearLeftTorque = Trq_m_ref[2];
     msg.rearRightTorque = Trq_m_ref[3];
     msg.enablePC = enable_mode && enable_control;
-
-    // msg.frontLeftEfficency = 1.0;
-    // msg.frontRightEfficency = 1.0;
-    // msg.rearLeftEfficency = 1.0;
-    // msg.rearRightEfficency = 1.0;
-
-    // msg.frontLeftMaxPower = 30000;
-    // msg.frontRightMaxPower = 30000;
-    // msg.rearLeftMaxPower = 30000;
-    // msg.rearRightMaxPower = 30000;
 
     PowerControl_Pub.publish(msg);
 }
