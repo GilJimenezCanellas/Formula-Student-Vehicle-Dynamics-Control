@@ -57,7 +57,8 @@ endif()
 include_directories(${catkin_INCLUDE_DIRS})
 
 add_executable(${PROJECT_NAME}  src/main.cpp
-                                src/CtrlMaster.cpp)
+                                src/CtrlMaster.cpp
+                                src/utils/Subscribers.cpp)
 
 target_link_libraries(${PROJECT_NAME} ${catkin_LIBRARIES})
 
