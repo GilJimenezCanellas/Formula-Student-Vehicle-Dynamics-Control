@@ -58,7 +58,9 @@ include_directories(${catkin_INCLUDE_DIRS})
 
 add_executable(${PROJECT_NAME}  src/main.cpp
                                 src/TorqueVectoring.cpp
-                                src/utils/lut.cpp)
+                                src/utils/lut.cpp
+                                src/utils/Subscribers.cpp
+                                src/modules/IdealBraking.cpp)
 
 target_link_libraries(${PROJECT_NAME} ${catkin_LIBRARIES})
 
