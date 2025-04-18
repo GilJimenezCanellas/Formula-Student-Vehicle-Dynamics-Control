@@ -11,8 +11,9 @@
 #include <algorithm>
 #include <cmath>
 #include <vector>
-
-using namespace std;
+#include <Eigen/Dense>
+#include <Eigen/Sparse>
+#include "osqp++.h"
 
 class Subscribers;
 class IdealBraking;
@@ -42,20 +43,21 @@ public:
 
     // Parameters
     double freq, lr, lf, i, tr, tf, t, r, m, vp, tn, kp, ki, kw, ts, fc_yaw, alpha_r, fc_command, alpha_c, tunning,
-           brake_factor, w_ff, max_slope_command, Ku, max_slope_braking, alpha;
+           brake_factor, w_ff, max_slope_command, Ku, max_slope_braking, alpha_fx, alpha_mz;
     int n_motors, carmode;
 
     // Variables
     double vx, yawrate_actual, yawrate_ref, steering, throttle, brake, Fx_ref, Trq_r, Trq_l, Fz_right, Fz_left,
-           Fz_front, Fz_rear, Fz_total, Mz_ref, Mz_ff, Mz_fb, error, integral, Trq_r_max, Trq_l_max, Mz_limit, Mz_ref_sat,
-           anti_windup_mz, command, previous_command, V_bat, intensity_target, pressure_f, pressure_r, timer_reset;
+           Fz_front, Fz_rear, Fz_total, Mz_ref, Mz_ff, Mz_fb, error, integral, Trq_r_max, Trq_l_max, Mz_min, Mz_max,
+           anti_windup_mz, command, previous_command, V_bat, intensity_target, pressure_f, pressure_r, timer_reset,
+           timer_active, Fx_actual, Mz_actual;
+    int exit_flag;
 
     // Limitations
-    double Trq_m_max, Trq_w_max, Trq_v_max, Fx_w_max, Fx_v_max, Trq_v_max_regen, Trq_l_max_regen, Trq_r_max_regen,
-           Trq_w_max_regen, Trq_m_max_regen, Fx_v_max_regen, Fx_w_max_regen, Mz_max;
+    double Trq_m_max, Trq_m_max_regen, Fx_v_max, Fx_v_min;
 
     // Arrays
-    vector<double> Fz_w_actual, Vel_m_actual, Trq_w_ref, Trq_m_ref, Trq_m_limit, Trq_m_limit_regen;
+    vector<double> Fz_w_actual, Vel_m_actual, Trq_w_ref, Trq_m_ref, Trq_w_limit, Trq_w_limit_regen;
 
     // Yaw rate & Mz feed forward LUT
     LUT *yaw_rate_lut; 
@@ -65,6 +67,23 @@ public:
     LUT *Mz_ff_lut_1;
     LUT *Mz_ff_lut_2;
     LUT *Mz_ff_lut_3;
+
+    // Torque allocator matrices
+    Eigen::Matrix<double, 4, 4> a1;
+    Eigen::Matrix<double, 4, 4> a4;
+    Eigen::Matrix<double, 4, 1> a2;
+    Eigen::Matrix<double, 4, 1> a5;
+    Eigen::Matrix<double, 1, 4> Bx;
+    Eigen::Matrix<double, 1, 4> Bz;
+    Eigen::Matrix<double, 12, 4> Aineq;
+    Eigen::Matrix<double, 12, 1> Bineq;
+    Eigen::Matrix<double,  4, 4> H;
+    Eigen::Matrix<double,  4, 1> f;
+    Eigen::Matrix<double, 4, 1> TFL;
+    Eigen::Matrix<double, 4, 1> TFR;
+    Eigen::Matrix<double, 4, 1> TRL;
+    Eigen::Matrix<double, 4, 1> TRR;
+
 
     // Callbacks
     void modeCallback(const ctrl_msgs::ModeParameters::ConstPtr &msg);
@@ -79,9 +98,7 @@ public:
     void forceRef();
     void calculateYawRateRef();
     void yawRateControl();
-    void prioritizeCommands();
     void allocateTorque();
-    void idealCurveBrakeVectoring();
     void rawTorque();
     void rawRegen();
 };

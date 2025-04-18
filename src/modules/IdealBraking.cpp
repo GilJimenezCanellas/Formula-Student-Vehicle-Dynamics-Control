@@ -22,11 +22,11 @@ void IdealBraking::computeIdealCurveRegen()
             double ax_el_target = tv->Fx_ref / tv->m;
             ax_total_target = ax_el_target + ax_hy_actual;
             Fx_total_f = computeIdealForceFront();
-            Fx_el_f = max(Fx_total_f - Fx_hy_actual_f, -tv->Fx_w_max_regen * 2);
-            if (Fx_el_f == -tv->Fx_w_max_regen * 2)
+            Fx_el_f = max(Fx_total_f - Fx_hy_actual_f, tv->Fx_v_min / 2);
+            if (Fx_el_f == tv->Fx_v_min / 2)
                 ax_total_target = computeIdealDecc(Fx_hy_actual_f + Fx_el_f); // revisar signe
 
-            Fx_el_r = max(ax_total_target * tv->m - Fx_el_f - Fx_hy_actual_f - Fx_hy_actual_r, -tv->Fx_w_max_regen * 2);
+            Fx_el_r = max(ax_total_target * tv->m - Fx_el_f - Fx_hy_actual_f - Fx_hy_actual_r, tv->Fx_v_min / 2);
             tv->Trq_m_ref[0] = tv->Trq_m_ref[1] = Fx_el_f * tv->r / (tv->i * 2);
             tv->Trq_m_ref[2] = tv->Trq_m_ref[3] = Fx_el_r * tv->r / (tv->i * 2);
         }
@@ -38,7 +38,7 @@ void IdealBraking::computeIdealCurveRegen()
             {
                 double ax_hy_actual = computeHydDecc();
                 ax_total_target = -computeIdealDecc(Fx_hy_actual_f); // revisar signe
-                double Fx_el_at_start_hy = -tv->Fx_v_max_regen * brake_max / 2;
+                double Fx_el_at_start_hy = tv->Fx_v_min * brake_max / 2;
                 double Fx_el_ideal = (ax_total_target * tv->m - Fx_hy_actual_f - Fx_hy_actual_r) / 2;
                 Fx_el_r = min(max(Fx_el_ideal, min(Fx_el_at_start_hy, tv->Fx_ref / 2)), tv->Fx_ref / 2);
             }
@@ -53,44 +53,44 @@ void IdealBraking::computeIdealCurveRegen()
 
 void IdealBraking::computeIdealCurveBrakeVectoring()
 {
-    double Fx_hy_actual = computeHydDecc();
-    tv->Fx_ref = tv->Fx_ref + Fx_hy_actual;
+    // double Fx_hy_actual = computeHydDecc();
+    // tv->Fx_ref = tv->Fx_ref + Fx_hy_actual;
 
-    tv->Mz_limit = tv->Mz_max / (tv->Fx_v_max_regen + Fx_hy_actual) * (tv->Fx_v_max_regen + Fx_hy_actual + tv->Fx_ref);
+    // tv->Mz_limit = tv->Mz_max / (tv->Fx_v_max_regen + Fx_hy_actual) * (tv->Fx_v_max_regen + Fx_hy_actual + tv->Fx_ref);
 
-    tv->Mz_ref_sat = (tv->Mz_ref > 0) ? min(tv->Mz_ref, tv->Mz_limit) : max(tv->Mz_ref, -tv->Mz_limit);
-    tv->anti_windup_mz +=
-        (tv->Mz_ref_sat > 0) ? (tv->Mz_ref_sat - tv->Mz_limit) * tv->ts : (tv->Mz_ref_sat + tv->Mz_limit) * tv->ts;
+    // tv->Mz_ref_sat = (tv->Mz_ref > 0) ? min(tv->Mz_ref, tv->Mz_limit) : max(tv->Mz_ref, -tv->Mz_limit);
+    // tv->anti_windup_mz +=
+    //     (tv->Mz_ref_sat > 0) ? (tv->Mz_ref_sat - tv->Mz_limit) * tv->ts : (tv->Mz_ref_sat + tv->Mz_limit) * tv->ts;
 
-    // Torque allocator
-    tv->Trq_r = tv->r * (tv->Fx_ref + tv->Mz_ref_sat * (2 / tv->t)) / 2;
-    tv->Trq_l = tv->r * (tv->Fx_ref - tv->Mz_ref_sat * (2 / tv->t)) / 2;
+    // // Torque allocator
+    // tv->Trq_r = tv->r * (tv->Fx_ref + tv->Mz_ref_sat * (2 / tv->t)) / 2;
+    // tv->Trq_l = tv->r * (tv->Fx_ref - tv->Mz_ref_sat * (2 / tv->t)) / 2;
 
-    if (tv->awd)
-    {
-        double Fx_left, Fx_right, Fx_left_f, Fx_right_f, Fx_el_left_f, Fx_el_right_f, Fx_el_left_r, Fx_el_right_r;
+    // if (tv->awd)
+    // {
+    //     double Fx_left, Fx_right, Fx_left_f, Fx_right_f, Fx_el_left_f, Fx_el_right_f, Fx_el_left_r, Fx_el_right_r;
 
-        Fx_left = tv->Trq_l / tv->r;
-        Fx_right = tv->Trq_r / tv->r;
+    //     Fx_left = tv->Trq_l / tv->r;
+    //     Fx_right = tv->Trq_r / tv->r;
 
-        Fx_left_f = Fx_left * (tv->Fz_w_actual[0] / tv->Fz_left);
-        Fx_right_f = Fx_right * (tv->Fz_w_actual[1] / tv->Fz_right);
+    //     Fx_left_f = Fx_left * (tv->Fz_w_actual[0] / tv->Fz_left);
+    //     Fx_right_f = Fx_right * (tv->Fz_w_actual[1] / tv->Fz_right);
 
-        Fx_el_left_f = Fx_left_f - Fx_hy_actual_f / 2;
-        Fx_el_right_f = Fx_right_f - Fx_hy_actual_r / 2;
+    //     Fx_el_left_f = Fx_left_f - Fx_hy_actual_f / 2;
+    //     Fx_el_right_f = Fx_right_f - Fx_hy_actual_r / 2;
 
-        // if (Fx_el_left_f > Fx_w_max_regen) // cas on surt mes torque del que pots donar, recalcular Fx_left
+    //     // if (Fx_el_left_f > Fx_w_max_regen) // cas on surt mes torque del que pots donar, recalcular Fx_left
 
-        // if (Fx_el_right_f > Fx_w_max_regen) // recalcular Fx_right
+    //     // if (Fx_el_right_f > Fx_w_max_regen) // recalcular Fx_right
 
-        Fx_el_left_r = Fx_left - Fx_left_f - (Fx_hy_actual_f + Fx_hy_actual_r) / 2;
-        Fx_el_right_r = Fx_right - Fx_right_f - (Fx_hy_actual_f + Fx_hy_actual_r) / 2;
+    //     Fx_el_left_r = Fx_left - Fx_left_f - (Fx_hy_actual_f + Fx_hy_actual_r) / 2;
+    //     Fx_el_right_r = Fx_right - Fx_right_f - (Fx_hy_actual_f + Fx_hy_actual_r) / 2;
 
-        tv->Trq_m_ref[0] = Fx_el_left_f * tv->r / tv->i;
-        tv->Trq_m_ref[1] = Fx_el_right_f * tv->r / tv->i;
-        tv->Trq_m_ref[2] = Fx_el_left_r * tv->r / tv->i;
-        tv->Trq_m_ref[3] = Fx_el_right_r * tv->r / tv->i;
-    }
+    //     tv->Trq_m_ref[0] = Fx_el_left_f * tv->r / tv->i;
+    //     tv->Trq_m_ref[1] = Fx_el_right_f * tv->r / tv->i;
+    //     tv->Trq_m_ref[2] = Fx_el_left_r * tv->r / tv->i;
+    //     tv->Trq_m_ref[3] = Fx_el_right_r * tv->r / tv->i;
+    // }
 }
 
 double IdealBraking::computeHydDecc()

@@ -56,6 +56,12 @@ endif()
 
 include_directories(${catkin_INCLUDE_DIRS})
 
+add_subdirectory($ENV{HOME}/osqp-cpp ${CMAKE_BINARY_DIR}/osqp-cpp)
+include_directories($ENV{HOME}/osqp-cpp/include)
+
+find_package(Eigen3 REQUIRED)
+include_directories(${EIGEN3_INCLUDE_DIR})
+
 add_executable(${PROJECT_NAME}  src/main.cpp
                                 src/TorqueVectoring.cpp
                                 src/utils/lut.cpp
@@ -64,4 +70,4 @@ add_executable(${PROJECT_NAME}  src/main.cpp
 
 target_link_libraries(${PROJECT_NAME} ${catkin_LIBRARIES})
 
-target_link_libraries(${PROJECT_NAME} ${catkin_LIBRARIES} ${CASADI_LIBRARY})
+target_link_libraries(${PROJECT_NAME} ${catkin_LIBRARIES} ${CASADI_LIBRARY} osqp-cpp)
