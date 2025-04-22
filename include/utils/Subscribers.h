@@ -21,6 +21,7 @@
 #include "shrd_msgs/MotorOutput.h"
 #include "shrd_msgs/StateOfCharge.h"
 #include "shrd_msgs/StatusLimitation.h"
+#include "std_msgs/Float64MultiArray.h"
 
 using std::fabs;
 using std::max;
@@ -45,6 +46,8 @@ public:
     void rrmotorCallback(const shrd_msgs::MotorOutput::ConstPtr &msg);
     void batteryStatusCallback(const el_msgs::BatteryStatus::ConstPtr &msg);
     void socCallback(const shrd_msgs::StateOfCharge::ConstPtr &msg);
+    void ixtFrontCallback(const std_msgs::Float64MultiArray::ConstPtr &msg);
+    void ixtRearCallback(const std_msgs::Float64MultiArray::ConstPtr &msg);
 
 private:
     CtrlMaster* ctrl; // Pointer to access and modify TorqueVectoring members
@@ -62,6 +65,8 @@ private:
     ros::Subscriber rrmotor_Sub;
     ros::Subscriber battery_Sub;
     ros::Subscriber soc_Sub;
+    ros::Subscriber ixt_front_Sub;
+    ros::Subscriber ixt_rear_Sub;
 
     double brake_min, brake_max, throttle_min, throttle_max;
 };

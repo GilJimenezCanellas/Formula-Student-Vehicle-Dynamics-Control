@@ -75,6 +75,7 @@ void CtrlMaster::setup(ros::NodeHandle *nh)
     temp_factor_mot.resize(4);
     temp_factor_inverter.resize(4);
     ixt_factor.resize(4);
+    Ixt.resize(4);
     vel_factor.resize(2);
 }
 
@@ -105,7 +106,7 @@ void CtrlMaster::modeCallback(const ctrl_msgs::ModeParameters::ConstPtr &msg)
             tc_arrived && rb_arrived && pc_arrived && tv_arrived && battery_arrived && soc_arrived;
         bool motor_callbacks = (!awd || (fl_arrived && fr_arrived)) && rl_arrived && rr_arrived;
         if (ev)
-            callbacks_arrived = essential_callbacks && throttle_arrived && motor_callbacks;
+            callbacks_arrived = essential_callbacks && throttle_arrived && brake_arrived && motor_callbacks;
         else
             callbacks_arrived = essential_callbacks && as_commands_arrived && motor_callbacks;
     }
@@ -297,10 +298,9 @@ void CtrlMaster::checkIxt()
 {
     for (int wheel = 0; wheel < 4; ++wheel)
     {
-        ixt_factor[wheel] = 1.0;
-        // ixt_factor[wheel] = (Ixt[wheel] >= 1.9) ? 0.0 :
-        //                     (Ixt[wheel] >= 1.8) ? 1.0 + (1.8 - Ixt[wheel]) / 0.1 :
-        //                                           1.0;
+        ixt_factor[wheel] = (Ixt[wheel] >= 1.9) ? 0.0 :
+                            (Ixt[wheel] >= 1.6) ? 1.0 + (1.6 - Ixt[wheel]) / 0.3 :
+                                                  1.0;
         if (ixt_factor[wheel] < 1.0)
         {
             switch (wheel)

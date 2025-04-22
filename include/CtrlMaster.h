@@ -127,7 +127,7 @@ public:
     // Arrays
     vector<double> Trq_m_actual, Vel_m_actual, Trq_m_enable, Temp_m_actual, Temp_inv_actual, tc_trq, tc_vel, rb_trq,
         pc_trq, tv_trq, Trq_m_ref, Vel_m_ref, prev_Vel_ref, Trq_final_enable, temp_factor_mot, temp_factor_inverter,
-        ixt_factor, vel_factor;
+        ixt_factor, vel_factor, Ixt;
     vector<bool> FW_active;
 
     // Callbacks
