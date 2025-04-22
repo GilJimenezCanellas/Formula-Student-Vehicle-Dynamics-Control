@@ -101,16 +101,21 @@ void Subscribers::kinematicCallback(const ctrl_msgs::Estimation::ConstPtr &msg)
 
 void Subscribers::dynamicCallback(const ctrl_msgs::Estimation::ConstPtr &msg)
 {
-    tv->Fz_w_actual[0] = msg->frontLeftFZ;
-    tv->Fz_w_actual[1] = msg->frontRightFZ;
-    tv->Fz_w_actual[2] = msg->rearLeftFZ;
-    tv->Fz_w_actual[3] = msg->rearRightFZ;
+    double Fz_fl = msg->frontLeftFZ;
+    double Fz_fr = msg->frontRightFZ;
+    double Fz_rl = msg->rearLeftFZ;
+    double Fz_rr = msg->rearRightFZ;
+    
+    tv->Fz_w_actual[0] = Fz_fl;
+    tv->Fz_w_actual[1] = Fz_fr;
+    tv->Fz_w_actual[2] = Fz_rl;
+    tv->Fz_w_actual[3] = Fz_rr;
 
-    tv->Fz_left = tv->Fz_w_actual[0] + tv->Fz_w_actual[2];
-    tv->Fz_right = tv->Fz_w_actual[1] + tv->Fz_w_actual[3];
-    tv->Fz_front = tv->Fz_w_actual[0] + tv->Fz_w_actual[1];
-    tv->Fz_rear = tv->Fz_w_actual[2] + tv->Fz_w_actual[3];
-    tv->Fz_total = tv->Fz_left + tv->Fz_right;
+    tv->Fz_left = Fz_fl + Fz_rl;
+    tv->Fz_right = Fz_fr + Fz_rr;
+    tv->Fz_front = Fz_fl + Fz_fr;
+    tv->Fz_rear = Fz_rl + Fz_rr;
+    tv->Fz_total = Fz_fl + Fz_fr + Fz_rl + Fz_rr;
 
     if (!tv->dyn_arrived)
         tv->dyn_arrived = true;

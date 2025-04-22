@@ -99,6 +99,7 @@ void TorqueVectoring::setup(ros::NodeHandle *nh)
 
 void TorqueVectoring::calculationTimerCallback(const ros::TimerEvent &event)
 {
+    auto tic = chrono::system_clock::now();
     safetyCommand();
     calculateMaxTorques();
     forceRef();
@@ -129,6 +130,9 @@ void TorqueVectoring::calculationTimerCallback(const ros::TimerEvent &event)
                 ideal_braking->computeIdealCurveRegen();
         }
     }
+    auto tac = chrono::system_clock::now();
+    chrono::duration<double> elapsed_seconds = tac - tic;
+    cout << "Elapsed time: " << elapsed_seconds.count() * 1000 << " ms" << endl;
     publish();
 }
 
@@ -358,6 +362,12 @@ void TorqueVectoring::allocateTorque()
         H = 2 * (alpha_fx * a1 + alpha_mz * a4 + r_weights);
         f = (alpha_fx * a2 + alpha_mz * a5);
 
+        // Check if the matrix is positive semidefinite
+        Eigen::SelfAdjointEigenSolver<Eigen::MatrixXd> eigensolver(H);
+        if (eigensolver.eigenvalues().minCoeff() < -1e-8) {
+            std::cerr << "Matrix H is not positive semidefinite!" << std::endl;
+        }
+
         // Constraints
         Aineq  << Bx, -Bx, Bz, -Bz, TFL, TFR, TRL, TRR, -TFL, -TFR, -TRL, -TRR;                                                                                                                                          
         Bineq  << Fx_v_max, -Fx_v_min, Mz_max, -Mz_min, 
@@ -379,6 +389,15 @@ void TorqueVectoring::allocateTorque()
 
         osqp::OsqpSolver solver;
         osqp::OsqpSettings settings;
+
+        settings.rho = 1e-3;
+        settings.adaptive_rho = false;
+        settings.eps_abs = 1e-2;
+        settings.eps_rel = 1e-2;
+        settings.max_iter = 200;
+        settings.warm_start = false;
+        settings.polish = false;
+        settings.verbose = false;
 
         auto status = solver.Init(instance, settings);    
         osqp::OsqpExitCode exit_code = solver.Solve();
