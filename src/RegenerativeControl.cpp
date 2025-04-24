@@ -182,17 +182,17 @@ void RegenerativeControl::distributeTorque()
     }
     if (distribute_power || !awd)
     {
-        Trq_m_ref_regen[0] = Trq_tv[0] + front_torque / 2; // Trq_m_total_sat * fabs(Trq_tv[0] / Trq_total_tv);
-        Trq_m_ref_regen[1] = Trq_tv[1] + front_torque / 2; // Trq_m_total_sat * fabs(Trq_tv[1] / Trq_total_tv);
-        Trq_m_ref_regen[2] = Trq_tv[2] + rear_torque / 2;  // Trq_m_total_sat * fabs(Trq_tv[2] / Trq_total_tv);
-        Trq_m_ref_regen[3] = Trq_tv[3] + rear_torque / 2;  // Trq_m_total_sat * fabs(Trq_tv[3] / Trq_total_tv);
+        Trq_m_ref_regen[0] = front_torque / 2; // Trq_m_total_sat * fabs(Trq_tv[0] / Trq_total_tv);
+        Trq_m_ref_regen[1] = front_torque / 2; // Trq_m_total_sat * fabs(Trq_tv[1] / Trq_total_tv);
+        Trq_m_ref_regen[2] = rear_torque / 2;  // Trq_m_total_sat * fabs(Trq_tv[2] / Trq_total_tv);
+        Trq_m_ref_regen[3] = rear_torque / 2;  // Trq_m_total_sat * fabs(Trq_tv[3] / Trq_total_tv);
     }
     else // if (!distribute_power && awd)
     {
-        Trq_m_ref_regen[0] = Trq_tv[0] + Trq_m_total_sat / 4;
-        Trq_m_ref_regen[1] = Trq_tv[1] + Trq_m_total_sat / 4;
-        Trq_m_ref_regen[2] = Trq_tv[2] + Trq_m_total_sat / 4;
-        Trq_m_ref_regen[3] = Trq_tv[3] + Trq_m_total_sat / 4;
+        Trq_m_ref_regen[0] = Trq_m_total_sat / 4;
+        Trq_m_ref_regen[1] = Trq_m_total_sat / 4;
+        Trq_m_ref_regen[2] = Trq_m_total_sat / 4;
+        Trq_m_ref_regen[3] = Trq_m_total_sat / 4;
     }
 }
 
@@ -205,7 +205,7 @@ void RegenerativeControl::noRegen()
     if (regen_enable && !intensity_control)
         intensity_target = i_max;
     for (size_t wheel = 0; wheel < 4; ++wheel)
-        Trq_m_ref_regen[wheel] = Trq_tv[wheel];
+        Trq_m_ref_regen[wheel] = 0.0;
 }
 
 void RegenerativeControl::publish()
