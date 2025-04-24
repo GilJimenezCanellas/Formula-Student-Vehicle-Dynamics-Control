@@ -95,11 +95,11 @@ void CtrlMaster::modeCallback(const ctrl_msgs::ModeParameters::ConstPtr &msg)
     enable_rb = msg->RBEnableMode;
     enable_pc = msg->PCEnableMode;
     enable_tc = msg->TCEnableMode;
-    Trq_m_max = msg->setpointTorque; // Motor Torque max
-    Trq_w_max = Trq_m_max * i;       // Wheel Torque max
-    Fx_w_max = Trq_w_max / r;        // Wheel Force max
-    Fx_v_max = Fx_w_max * n_motors;  // Vehicle Force max
-    Vel_m_max = msg->desiredMaximumVelocity;
+    Trq_m_max = msg->setpointTorque;         // Motor Torque max
+    Trq_w_max = Trq_m_max * i;               // Wheel Torque max
+    Fx_w_max = Trq_w_max / r;                // Wheel Force max
+    Fx_v_max = Fx_w_max * n_motors;          // Vehicle Force max
+    Vel_m_max = msg->desiredMaximumVelocity; // Maximum motor velocity in rad/s
     if (!callbacks_arrived)
     {
         bool essential_callbacks =
@@ -143,17 +143,17 @@ void CtrlMaster::selectTargets()
     // Torque targets
     if (command < 0.0)
     {
-        Trq_m_ref[0] = enable_cat * Trq_final_enable[0] * rb_trq[0];
-        Trq_m_ref[1] = enable_cat * Trq_final_enable[1] * rb_trq[1];
-        Trq_m_ref[2] = enable_cat * Trq_final_enable[2] * rb_trq[2];
-        Trq_m_ref[3] = enable_cat * Trq_final_enable[3] * rb_trq[3];
+        Trq_m_ref[0] = enable_cat * Trq_final_enable[0] * (tv_trq[0] + rb_trq[0]);
+        Trq_m_ref[1] = enable_cat * Trq_final_enable[1] * (tv_trq[1] + rb_trq[1]);
+        Trq_m_ref[2] = enable_cat * Trq_final_enable[2] * (tv_trq[2] + rb_trq[2]);
+        Trq_m_ref[3] = enable_cat * Trq_final_enable[3] * (tv_trq[3] + rb_trq[3]);
     }
     else if (command >= 0.0)
     {
-        Trq_m_ref[0] = enable_cat * Trq_final_enable[0] * tc_trq[0];
-        Trq_m_ref[1] = enable_cat * Trq_final_enable[1] * tc_trq[1];
-        Trq_m_ref[2] = enable_cat * Trq_final_enable[2] * tc_trq[2];
-        Trq_m_ref[3] = enable_cat * Trq_final_enable[3] * tc_trq[3];
+        Trq_m_ref[0] = enable_cat * Trq_final_enable[0] * (tv_trq[0] + pc_trq[0] + tc_trq[0]);
+        Trq_m_ref[1] = enable_cat * Trq_final_enable[1] * (tv_trq[1] + pc_trq[1] + tc_trq[1]);
+        Trq_m_ref[2] = enable_cat * Trq_final_enable[2] * (tv_trq[2] + pc_trq[2] + tc_trq[2]);
+        Trq_m_ref[3] = enable_cat * Trq_final_enable[3] * (tv_trq[3] + pc_trq[3] + tc_trq[3]);
     }
 
     for (size_t motor; motor < n_motors; ++motor)
