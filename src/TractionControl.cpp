@@ -195,9 +195,9 @@ void TractionControl::masterCallback(const ctrl_msgs::Master::ConstPtr &msg)
 
 void TractionControl::enableControl()
 {
-    if (command > 0.1 && !enable_control)
+    if (command > 0.6 && !enable_control)
         enable_control = true;
-    else if (command <= 0.1 && enable_control)
+    else if (command <= 0.2 && enable_control)
     {
         enable_control = false;
         for (wheel = 0; wheel < 4; ++wheel)
