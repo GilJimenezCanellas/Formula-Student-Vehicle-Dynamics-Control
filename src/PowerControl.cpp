@@ -170,17 +170,17 @@ void PowerControl::distributeTorque()
     }
     if (distribute_power || !awd)
     {
-        Trq_m_ref[0] = Trq_tv[0] + front_torque / 2;
-        Trq_m_ref[1] = Trq_tv[1] + front_torque / 2;
-        Trq_m_ref[2] = Trq_tv[2] + rear_torque / 2;
-        Trq_m_ref[3] = Trq_tv[3] + rear_torque / 2;
+        Trq_m_ref[0] = front_torque / 2;
+        Trq_m_ref[1] = front_torque / 2;
+        Trq_m_ref[2] = rear_torque / 2;
+        Trq_m_ref[3] = rear_torque / 2;
     }
     else // if (!distribute_power && awd)
     {
-        Trq_m_ref[0] = Trq_tv[0] + Trq_m_total_sat / 4;
-        Trq_m_ref[1] = Trq_tv[1] + Trq_m_total_sat / 4;
-        Trq_m_ref[2] = Trq_tv[2] + Trq_m_total_sat / 4;
-        Trq_m_ref[3] = Trq_tv[3] + Trq_m_total_sat / 4;
+        Trq_m_ref[0] = Trq_m_total_sat / 4;
+        Trq_m_ref[1] = Trq_m_total_sat / 4;
+        Trq_m_ref[2] = Trq_m_total_sat / 4;
+        Trq_m_ref[3] = Trq_m_total_sat / 4;
     }
 }
 
@@ -191,7 +191,7 @@ void PowerControl::noPower()
     timer_power_target = 0.0;
     power_target = max_power * factor_low;
     for (size_t wheel = 0; wheel < 4; ++wheel)
-        Trq_m_ref[wheel] = Trq_tv[wheel];
+        Trq_m_ref[wheel] = 0.0;
 }
 
 void PowerControl::publish()
