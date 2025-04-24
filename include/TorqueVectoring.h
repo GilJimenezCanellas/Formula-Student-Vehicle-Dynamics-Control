@@ -36,7 +36,8 @@ public:
     ros::Timer calculationTimer;
 
     // Flags
-    bool enable_tv, enable_rb, awd, dv, ev, first_time, reset, rb_enable, brake_vectoring, ideal_curve;
+    bool enable_tv, enable_rb, awd, dv, ev, first_time, reset, rb_enable, brake_vectoring, ideal_curve,
+         balance_front_rear;
     bool callbacks_arrived, kin_arrived, dyn_arrived, imu_arrived, steering_arrived, throttle_arrived,
         as_commands_arrived, brake_arrived, pressures_arrived, battery_arrived, fl_arrived, fr_arrived,
         rl_arrived, rr_arrived, active_control;

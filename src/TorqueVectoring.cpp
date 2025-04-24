@@ -13,6 +13,7 @@ void TorqueVectoring::setup(ros::NodeHandle *nh)
     nh->param<bool>("/CTRL/dv_mode", dv, false);
     nh->param<bool>("/CTRL/TV/BrakeVectoring", brake_vectoring, false);
     nh->param<bool>("/CTRL/TV/IdealCurve", ideal_curve, false);
+    nh->param<bool>("/CTRL/TV/BalanceFrontRear", balance_front_rear, false);
     nh->param<int>("/CTRL/TV/Tuning", tuning, 0);
     nh->param<double>("/CTRL/freq/TorqueVectoring", freq, 100.0);
     nh->param<double>("/CTRL/vhcl/lr", lr, 0.7944);
@@ -244,6 +245,7 @@ void TorqueVectoring::calculateYawRateRef()
     double new_yawrate_ref;
     double steering_sat = min(max(steering, -0.4), 0.4);
     double vx_sat = min(max(vx, 1.0), 20.0);
+
     if (tuning == 1)
     {
         new_yawrate_ref = yaw_rate_lut_1->compute(vx_sat, steering_sat);
@@ -261,17 +263,13 @@ void TorqueVectoring::calculateYawRateRef()
     }
     else
     {
-        // double new_yawrate_ref = (vx * tan(steering) * cos(atan((lr * tan(steering)) / (lf + lr)))) / (lf + lr);
+        // new_yawrate_ref = (vx * tan(steering) * cos(atan((lr * tan(steering)) / (lf + lr)))) / (lf + lr);
         new_yawrate_ref = vx_sat * steering_sat / ((1 + Ku * vx_sat * vx_sat) * (lf + lr));
         Mz_ff = 0.0;
     }
 
     // yawrate_ref = yawrate_ref + alpha_r * (new_yawrate_ref - yawrate_ref);
     yawrate_ref = new_yawrate_ref;
-    cout << "yawrate_ref: " << yawrate_ref << endl;
-    cout << "Mz_ff: " << Mz_ff << endl;
-    cout << "steering: " << steering << endl;
-    cout << "vx: " << vx << endl;
 }
 
 void TorqueVectoring::yawRateControl()
@@ -317,8 +315,6 @@ void TorqueVectoring::yawRateControl()
     }
     else
         Mz_ref = 0.0;
-    cout << "Mz_fb: " << Mz_fb << endl;
-    cout << "reset: " << reset << endl;
 }
 
 void TorqueVectoring::allocateTorque()
@@ -364,9 +360,6 @@ void TorqueVectoring::allocateTorque()
 
         // Check if the matrix is positive semidefinite
         Eigen::SelfAdjointEigenSolver<Eigen::MatrixXd> eigensolver(H);
-        if (eigensolver.eigenvalues().minCoeff() < -1e-8) {
-            std::cerr << "Matrix H is not positive semidefinite!" << std::endl;
-        }
 
         // Constraints
         Aineq  << Bx, -Bx, Bz, -Bz, TFL, TFR, TRL, TRR, -TFL, -TFR, -TRL, -TRR;                                                                                                                                          
@@ -408,7 +401,7 @@ void TorqueVectoring::allocateTorque()
         for (int wheel = 0; wheel < optimal_solution.size(); ++wheel)
         {
             Trq_m_ref[wheel] = optimal_solution[wheel] / i;
-            cout << "Trq_m_ref[" << wheel << "]: " << Trq_m_ref[wheel] << endl;
+            // cout << "Trq_m_ref[" << wheel << "]: " << Trq_m_ref[wheel] << endl;
         }
 
         exit_flag = (static_cast<int>(exit_code) == 0) ? 1.0 : 0.0;
@@ -421,11 +414,6 @@ void TorqueVectoring::allocateTorque()
                             - Trq_m_ref[2] * tr / 2 
                             + Trq_m_ref[3] * tr / 2);
         Fx_actual = i / r * (Trq_m_ref[0] * cos(steering) + Trq_m_ref[1] * cos(steering) + Trq_m_ref[2] + Trq_m_ref[3]);
-
-        cout << "Mz_actual: " << Mz_actual << endl;
-        cout << "Mz_ref: " << Mz_ref << endl;
-        cout << "Fx_actual: " << Fx_actual << endl;
-        cout << "Fx_ref: " << Fx_ref << endl;
     }
     else
     {
@@ -457,11 +445,13 @@ void TorqueVectoring::rawTorque()
     if (awd)
     {
         double Trq_rear = Trq_m_max * command;
-        double Trq_front = min(Trq_rear * Fz_front / Fz_rear, Trq_m_max);
+        double Trq_front;
+        if (balance_front_rear && carmode != 7)
+            Trq_front = min(Trq_rear * Fz_front / Fz_rear, Trq_m_max);
+        else
+            Trq_front = Trq_m_max * command;
         Trq_m_ref[0] = Trq_m_ref[1] = Trq_front; // Front
         Trq_m_ref[2] = Trq_m_ref[3] = Trq_rear;  // Rear
-        if (carmode == 7)
-            Trq_m_ref[0] = Trq_m_ref[1] = Trq_m_ref[2] = Trq_m_ref[3] = Trq_m_max * command;
     }
     else
     {
