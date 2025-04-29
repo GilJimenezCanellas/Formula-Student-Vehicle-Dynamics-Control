@@ -412,6 +412,7 @@ void CtrlMaster::statusLimitation()
     shrd_msgs::StatusLimitation msg;
     msg.header.stamp = ros::Time::now();
     msg.status_limitation = status_lim;
+    status_lim_Pub.publish(msg);
 }
 
 void CtrlMaster::publish()
