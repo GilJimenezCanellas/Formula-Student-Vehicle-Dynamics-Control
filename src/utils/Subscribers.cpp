@@ -174,6 +174,7 @@ void Subscribers::rrmotorCallback(const shrd_msgs::MotorOutput::ConstPtr &msg)
 void Subscribers::batteryStatusCallback(const el_msgs::BatteryStatus::ConstPtr &msg)
 {
     ctrl->T_bat = msg->Tmax;
+    ctrl->V_max = msg->Vmax;
     if (!ctrl->battery_arrived)
         ctrl->battery_arrived = true;
 }

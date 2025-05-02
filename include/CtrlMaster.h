@@ -118,7 +118,7 @@ public:
     int n_motors;
 
     // Variables
-    double throttle, command, plausability, temp_factor_bat, T_bat, brake, soc_factor, soc;
+    double throttle, command, plausability, temp_factor_bat, T_bat, V_max, brake, soc_factor, soc;
     int status_lim;
 
     // Limitations

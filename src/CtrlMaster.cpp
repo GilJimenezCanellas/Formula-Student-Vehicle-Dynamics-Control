@@ -375,7 +375,8 @@ void CtrlMaster::checkAngularVelocity()
 void CtrlMaster::checkSoc()
 {
     if (command < 0)
-        soc_factor = (soc >= soc_neg_limit) ? 0.0 : (soc >= soc_neg_limit - 5.0) ? (soc_neg_limit - soc) / 5.0 : 1.0;
+        // soc_factor = (soc >= soc_neg_limit) ? 0.0 : (soc >= soc_neg_limit - 5.0) ? (soc_neg_limit - soc) / 5.0 : 1.0;
+        soc_factor = (V_max >= 4.0) ? 0.0 : (V_max >= 3.9) ? (4.0 - V_max) / 0.1 : 1.0;
     else
         soc_factor = 1.0;
 
