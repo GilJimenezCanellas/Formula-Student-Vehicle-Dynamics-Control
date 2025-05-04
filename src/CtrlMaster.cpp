@@ -299,7 +299,7 @@ void CtrlMaster::checkIxt()
     for (int wheel = 0; wheel < 4; ++wheel)
     {
         ixt_factor[wheel] = (Ixt[wheel] >= 1.9) ? 0.0 :
-                            (Ixt[wheel] >= 1.6) ? 1.0 + (1.6 - Ixt[wheel]) / 0.3 :
+                            (Ixt[wheel] >= 1.8) ? 1.0 + (1.8 - Ixt[wheel]) / 0.1 :
                                                   1.0;
         if (ixt_factor[wheel] < 1.0)
         {
@@ -374,9 +374,11 @@ void CtrlMaster::checkAngularVelocity()
 
 void CtrlMaster::checkSoc()
 {
-    if (command < 0)
+    if (command < 0) 
+        // More reliable to use max cell voltage than SoC 
+        // (SoC is initialy calculated with Vmin, and estimated with current integral)
         // soc_factor = (soc >= soc_neg_limit) ? 0.0 : (soc >= soc_neg_limit - 5.0) ? (soc_neg_limit - soc) / 5.0 : 1.0;
-        soc_factor = (V_max >= 4.0) ? 0.0 : (V_max >= 3.9) ? (4.0 - V_max) / 0.1 : 1.0;
+        soc_factor = (V_max >= 4.1) ? 0.0 : (V_max >= 4.0) ? (4.1 - V_max) / 0.1 : 1.0;
     else
         soc_factor = 1.0;
 
@@ -412,7 +414,7 @@ void CtrlMaster::statusLimitation()
 
     shrd_msgs::StatusLimitation msg;
     msg.header.stamp = ros::Time::now();
-    msg.status_limitation = status_lim;
+    msg.StatusLimitation = status_lim;
     status_lim_Pub.publish(msg);
 }
 
