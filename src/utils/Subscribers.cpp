@@ -28,6 +28,7 @@ Subscribers::Subscribers(TorqueVectoring *tv_ref, ros::NodeHandle &nh) : tv(tv_r
         nh.subscribe<shrd_msgs::Pressures>("/EL/Sensors/Pressures", 10, &Subscribers::pressuresCallback, this);
     rb_Sub = nh.subscribe<ctrl_msgs::RegenerativeBrake>("/CTRL/RegenerativeBrake", 10, &Subscribers::rbCallback, this);
     carmode_Sub = nh.subscribe<shrd_msgs::CarMode>("/EL/Dashboard/CarMode", 10, &Subscribers::carModeCallback, this);
+    R2D_subscriber = nh.subscribe<el_msgs::Enable>("/EL/R2DControl/R2DComplete", 10, &Subscribers::R2DCallback, this);
 
     nh.param<double>("/CTRL/safety/BrakeThMin", brake_min, 0.2);
     nh.param<double>("/CTRL/safety/BrakeThMax", brake_max, 0.7);
@@ -178,4 +179,9 @@ void Subscribers::carModeCallback(const shrd_msgs::CarMode::ConstPtr &msg)
 {
     int mode = msg->carMode_;
     tv->carmode = min(10, mode);
+}
+
+void Subscribers::R2DCallback(const el_msgs::Enable::ConstPtr &msg)
+{
+    tv->r2d_enable = msg->Enable;
 }

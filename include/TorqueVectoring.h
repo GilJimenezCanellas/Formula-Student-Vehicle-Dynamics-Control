@@ -37,15 +37,15 @@ public:
 
     // Flags
     bool enable_tv, enable_rb, awd, dv, ev, first_time, reset, rb_enable, brake_vectoring, ideal_curve,
-         balance_front_rear;
+         balance_front_rear, feedback_on, feedforward_on;
     bool callbacks_arrived, kin_arrived, dyn_arrived, imu_arrived, steering_arrived, throttle_arrived,
         as_commands_arrived, brake_arrived, pressures_arrived, battery_arrived, fl_arrived, fr_arrived,
-        rl_arrived, rr_arrived, active_control;
+        rl_arrived, rr_arrived, active_control, r2d_enable;
     int tuning = 0; // 0: Basic reference, 1: Eco, 2: Sport, 3: Hardcore
 
     // Parameters
     double freq, lr, lf, i, tr, tf, t, r, m, vp, tn, kp, ki, kw, ts, fc_yaw, alpha_r, fc_command, alpha_c, tunning,
-           brake_factor, w_ff, max_slope_command, Ku, max_slope_braking, alpha_fx, alpha_mz;
+           brake_factor, w_ff, max_slope_command, Ku, max_slope_braking, alpha_fx, alpha_mz, q_fx, q_mz, r_fz;
     int n_motors, carmode;
 
     // Variables
@@ -69,6 +69,7 @@ public:
     LUT *Mz_ff_lut_1;
     LUT *Mz_ff_lut_2;
     LUT *Mz_ff_lut_3;
+    LUT *Trq_m_curve;
 
     // Torque allocator matrices
     Eigen::Matrix<double, 4, 4> a1;

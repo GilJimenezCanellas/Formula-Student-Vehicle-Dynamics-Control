@@ -18,7 +18,7 @@
 #include "shrd_msgs/CarMode.h"
 #include "shrd_msgs/MotorOutput.h"
 #include "shrd_msgs/Pressures.h"
-#include "shrd_msgs/StateOfCharge.h"
+#include "el_msgs/Enable.h"
 
 using std::fabs;
 using std::max;
@@ -46,6 +46,7 @@ public:
     void batteryStatusCallback(const el_msgs::BatteryStatus::ConstPtr& msg);
     void rbCallback(const ctrl_msgs::RegenerativeBrake::ConstPtr& msg);
     void carModeCallback(const shrd_msgs::CarMode::ConstPtr& msg);
+    void R2DCallback(const el_msgs::Enable::ConstPtr& msg);
 
 private:
     TorqueVectoring* tv; // Pointer to access and modify TorqueVectoring members
@@ -65,6 +66,7 @@ private:
     ros::Subscriber battery_Sub;
     ros::Subscriber rb_Sub;
     ros::Subscriber carmode_Sub;
+    ros::Subscriber R2D_subscriber;
 
     double brake_min, brake_max, throttle_min, throttle_max;
 };

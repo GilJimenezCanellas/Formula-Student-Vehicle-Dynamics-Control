@@ -14,6 +14,8 @@ void TorqueVectoring::setup(ros::NodeHandle *nh)
     nh->param<bool>("/CTRL/TV/BrakeVectoring", brake_vectoring, false);
     nh->param<bool>("/CTRL/TV/IdealCurve", ideal_curve, false);
     nh->param<bool>("/CTRL/TV/BalanceFrontRear", balance_front_rear, false);
+    nh->param<bool>("/CTRL/TV/FeedbackOn", feedback_on, true);
+    nh->param<bool>("/CTRL/TV/FeedforwardOn", feedforward_on, true);
     nh->param<int>("/CTRL/TV/Tuning", tuning, 0);
     nh->param<double>("/CTRL/freq/TorqueVectoring", freq, 100.0);
     nh->param<double>("/CTRL/vhcl/lr", lr, 0.7944);
@@ -32,6 +34,9 @@ void TorqueVectoring::setup(ros::NodeHandle *nh)
     nh->param<double>("/CTRL/TV/MaxSlopeCommand", max_slope_command, 25.0);
     nh->param<double>("/CTRL/TV/MaxSlopeBraking", max_slope_braking, 10.0);
     nh->param<double>("/CTRL/TV/Ku", Ku, 0.0);
+    nh->param<double>("/CTRL/TV/QFx", q_fx, 3.0);
+    nh->param<double>("/CTRL/TV/QMz", q_mz, 15.0);
+    nh->param<double>("/CTRL/TV/RFz", r_fz, 7.66);
 
     subs = new Subscribers(this, *nh);
     ideal_braking = new IdealBraking(this, *nh);
@@ -66,6 +71,7 @@ void TorqueVectoring::setup(ros::NodeHandle *nh)
     brake_arrived = false;
     enable_tv = false;
     active_control = false;
+    r2d_enable = false;
     alpha_r = 1 - exp(-2 * M_PI * ts * fc_yaw);
     yawrate_ref = 0.0;
     alpha_c = 1 - exp(-2 * M_PI * ts * fc_command);
@@ -95,7 +101,7 @@ void TorqueVectoring::setup(ros::NodeHandle *nh)
     Mz_ff_lut_1 = new LUT(path, "Mz_1", "vx", "steering");
     Mz_ff_lut_2 = new LUT(path, "Mz_2", "vx", "steering");
     Mz_ff_lut_3 = new LUT(path, "Mz_3", "vx", "steering");
-    // Trq_m_curve = new LUT(pkgPath, "Trq_curve", "motor_vel");
+    Trq_m_curve = new LUT(path, "Trq_curve", "motor_vel");
 }
 
 void TorqueVectoring::calculationTimerCallback(const ros::TimerEvent &event)
@@ -172,7 +178,7 @@ void TorqueVectoring::safetyCommand()
     // If mode acceleration, with little throttle we interpret as full throttle
     // if (ev)
     // {
-    //     if (carmode == 7 && new_command > 0.3)
+    //     if (carmode == 9 && new_command > 0.3)
     //         new_command = 1.0;
     //     else if (new_command > 0.9) // this is to avoid mechanical free plays in the throttle
     //         new_command = 1.0;
@@ -198,6 +204,10 @@ void TorqueVectoring::safetyCommand()
     if (command < 0.0 && !enable_rb)
         command = 0.0;
 
+    // Only output command if we are in r2d mode
+    if (!r2d_enable)
+        command = 0.0;
+
     previous_command = command;
 }
 
@@ -210,8 +220,8 @@ void TorqueVectoring::calculateMaxTorques()
     for (size_t wheel = 4 - n_motors; wheel < 4; ++wheel)
     {
         // In case of having lateral force estimation, we can use it to limit the torque
-        Trq_w_limit[wheel] = Trq_m_max * i;             // min(Trq_m_curve->compute(Vel_m_actual[wheel]), Trq_m_max);
-        Trq_w_limit_regen[wheel] = -Trq_m_max_regen * i; // min(Trq_m_curve->compute(Vel_m_actual[wheel]), Trq_m_max_regen);
+        Trq_w_limit[wheel] = min(Trq_m_curve->compute(Vel_m_actual[wheel]), Trq_m_max) * i;
+        Trq_w_limit_regen[wheel] = -min(Trq_m_curve->compute(Vel_m_actual[wheel]), Trq_m_max_regen) * i;
     }
 
     // Max vehicle force
@@ -311,8 +321,20 @@ void TorqueVectoring::yawRateControl()
         integral += error * ki * ts; //(error + kw * anti_windup_mz) * ki * ts;
 
         Mz_fb = kp * error + integral;
-        Mz_ref = Mz_ff; // + Mz_fb;
     }
+    else
+    {
+        Mz_fb = 0.0;
+        Mz_ff = 0.0;
+    }
+
+    // Select the reference Mz
+    if (feedback_on && feedforward_on)
+        Mz_ref = Mz_ff + Mz_fb;
+    else if (feedback_on && !feedforward_on)
+        Mz_ref = Mz_fb;
+    else if (!feedback_on && feedforward_on)
+        Mz_ref = Mz_ff;
     else
         Mz_ref = 0.0;
 }
@@ -322,15 +344,14 @@ void TorqueVectoring::allocateTorque()
     if (awd)
     {
         // Calculate state and actuator effort weights 
-        alpha_fx = 3 * pow((fabs(steering) + 1), -8);
-        alpha_mz = 15 * tanh(fabs(steering));
+        alpha_fx = q_fx * pow((fabs(steering) + 1), -8);
+        alpha_mz = q_mz * tanh(fabs(steering));
 
-        double scaling = 3.0; //7.66; // make it global variable
         Eigen::Vector4d diag_weights;
-        diag_weights << scaling * Fz_w_actual[2] / Fz_left, 
-                        scaling * Fz_w_actual[3] / Fz_right, 
-                        scaling * Fz_w_actual[0] / Fz_left, 
-                        scaling * Fz_w_actual[1] / Fz_right;
+        diag_weights << r_fz * Fz_w_actual[2] / Fz_left, 
+                        r_fz * Fz_w_actual[3] / Fz_right, 
+                        r_fz * Fz_w_actual[0] / Fz_left, 
+                        r_fz * Fz_w_actual[1] / Fz_right;
 
         Eigen::Matrix4d r_weights = diag_weights.asDiagonal();
 
@@ -414,6 +435,8 @@ void TorqueVectoring::allocateTorque()
                             - Trq_m_ref[2] * tr / 2 
                             + Trq_m_ref[3] * tr / 2);
         Fx_actual = i / r * (Trq_m_ref[0] * cos(steering) + Trq_m_ref[1] * cos(steering) + Trq_m_ref[2] + Trq_m_ref[3]);
+
+        anti_windup_mz = Mz_ref - Mz_actual;
     }
     else
     {
@@ -446,7 +469,7 @@ void TorqueVectoring::rawTorque()
     {
         double Trq_rear = Trq_m_max * command;
         double Trq_front;
-        if (balance_front_rear && carmode != 7)
+        if (balance_front_rear && carmode != 9)
             Trq_front = min(Trq_rear * Fz_front / Fz_rear, Trq_m_max);
         else
             Trq_front = Trq_m_max * command;
@@ -504,7 +527,7 @@ void TorqueVectoring::publish()
     msg.rearRightTorque = Trq_m_ref[3];
     msg.alpha1 = alpha_fx;
     msg.alpha2 = alpha_mz;
-    msg.enableTV = enable_tv;
+    msg.enableTV = active_control;
     msg.resetTV = reset;
     msg.exitflag = command;
 

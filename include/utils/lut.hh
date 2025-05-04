@@ -14,7 +14,6 @@ class LUT{
     private:
         vector<double> table, setpoints1, setpoints2;
         vector<double> csv2vector(const string &filepath);
-        vector<double> csv2matrix2vector(const string &filepath);
         Function lut;
         bool is2D;
     public:

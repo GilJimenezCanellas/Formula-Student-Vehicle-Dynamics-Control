@@ -4,7 +4,7 @@ IdealBraking::IdealBraking(TorqueVectoring* tv_ptr, ros::NodeHandle& nh) : tv(tv
 {
     nh.param<double>("/CTRL/vhcl/COG_z", h_cog, 0.287);
     nh.param<double>("/CTRL/vhcl/g", g, 9.81);
-    nh.param<double>("/CTRL/vhcl/AC", ac, 4.91e-4);
+    nh.param<double>("/CTRL/vhcl/AC", ac, 0.000491);
     nh.param<double>("/CTRL/vhcl/nf", nf, 8.0);
     nh.param<double>("/CTRL/vhcl/nr", nr, 4.0);
     nh.param<double>("/CTRL/vhcl/mud", mud, 0.45);
@@ -24,7 +24,7 @@ void IdealBraking::computeIdealCurveRegen()
             Fx_total_f = computeIdealForceFront();
             Fx_el_f = max(Fx_total_f - Fx_hy_actual_f, tv->Fx_v_min / 2);
             if (Fx_el_f == tv->Fx_v_min / 2)
-                ax_total_target = computeIdealDecc(Fx_hy_actual_f + Fx_el_f); // revisar signe
+                ax_total_target = computeIdealDecc(Fx_hy_actual_f + Fx_el_f);
 
             Fx_el_r = max(ax_total_target * tv->m - Fx_el_f - Fx_hy_actual_f - Fx_hy_actual_r, tv->Fx_v_min / 2);
             tv->Trq_m_ref[0] = tv->Trq_m_ref[1] = Fx_el_f * tv->r / (tv->i * 2);
@@ -37,7 +37,7 @@ void IdealBraking::computeIdealCurveRegen()
             else
             {
                 double ax_hy_actual = computeHydDecc();
-                ax_total_target = -computeIdealDecc(Fx_hy_actual_f); // revisar signe
+                ax_total_target = computeIdealDecc(Fx_hy_actual_f);
                 double Fx_el_at_start_hy = tv->Fx_v_min * brake_max / 2;
                 double Fx_el_ideal = (ax_total_target * tv->m - Fx_hy_actual_f - Fx_hy_actual_r) / 2;
                 Fx_el_r = min(max(Fx_el_ideal, min(Fx_el_at_start_hy, tv->Fx_ref / 2)), tv->Fx_ref / 2);
@@ -104,11 +104,13 @@ double IdealBraking::computeHydDecc()
 
 double IdealBraking::computeIdealForceFront()
 {
-    return ax_total_target * tv->m * (tv->lr + h_cog * ax_total_target / g) / (tv->lr + tv->lf);
+    // different sign if we consider ax positive or negative when braking
+    return ax_total_target * tv->m * (tv->lr - h_cog * ax_total_target / g) / (tv->lr + tv->lf);
 }
 
 double IdealBraking::computeIdealDecc(double Fx_front)
 {
-    return (-tv->lr * g / (2.0 * h_cog)) +
-           sqrt(pow(tv->lr * g / (2.0 * h_cog), 2) + ((tv->lf + tv->lr) * g / (tv->m * h_cog)) * Fx_front);
+    // Considering negative Fx for braking, change sign of input and output
+    return -((-tv->lr * g / (2.0 * h_cog)) +
+           sqrt(pow(tv->lr * g / (2.0 * h_cog), 2) + ((tv->lf + tv->lr) * g / (tv->m * h_cog)) * -Fx_front));
 }
