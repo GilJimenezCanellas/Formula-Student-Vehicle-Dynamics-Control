@@ -233,8 +233,7 @@ void TractionControl::calculateTrqLimit()
         else
             Trq_fb_sat = 0.0;
         // torqueFeedForward();
-        // double Trq_combined = Trq_fb_sat + Trq_ff;
-        Trq_m_ref[wheel] = Trq_fb_sat;
+        Trq_m_ref[wheel] = Trq_fb_sat; // + Trq_ff;
     }
     else
         Trq_m_ref[wheel] = 0.0;
@@ -274,6 +273,7 @@ void TractionControl::publish()
     msg.optSRRL = SR_w_ref[2];
     msg.optSRRR = SR_w_ref[3];
 
+    msg.enableTC = tc_enable_mode;
     msg.enableTorque = tc_enable_mode && trq_enable;
     msg.enableVelocity = tc_enable_mode && vel_enable;
 
