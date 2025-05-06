@@ -6,9 +6,7 @@ TorqueVectoring::TorqueVectoring() {}
 
 void TorqueVectoring::setup(ros::NodeHandle *nh)
 {
-    string path;
     // Load parameters
-    nh->param<string>("/CTRL/safety/path", path, "/home/gil/bcnemotorsport/src/CTRL/cat17x/");
     nh->param<bool>("/CTRL/AWD", awd, true);
     nh->param<bool>("/CTRL/dv_mode", dv, false);
     nh->param<bool>("/CTRL/TV/BrakeVectoring", brake_vectoring, false);
@@ -92,7 +90,7 @@ void TorqueVectoring::setup(ros::NodeHandle *nh)
     Trq_w_limit.resize(4);
     Trq_w_limit_regen.resize(4);
 
-    path += "LLC/torque_vectoring";
+    string path = ros::package::getPath("torque_vectoring");
 
     // Reference yaw rate & Mz luts
     yaw_rate_lut_1 = new LUT(path, "yaw_rate_1", "vx", "steering");

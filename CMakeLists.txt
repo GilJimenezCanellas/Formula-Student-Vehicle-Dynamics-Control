@@ -10,6 +10,7 @@ set(CMAKE_BUILD_TYPE "Release")
 ## is used, also find other catkin packages
 find_package(catkin REQUIRED COMPONENTS
   roscpp
+  roslib
   std_msgs
   shrd_msgs
   el_msgs
@@ -20,6 +21,7 @@ find_package(catkin REQUIRED COMPONENTS
 
 catkin_package(
  INCLUDE_DIRS include
+ CATKIN_DEPENDS roslib
  LIBRARIES ${PROJECT_NAME}
 )
 

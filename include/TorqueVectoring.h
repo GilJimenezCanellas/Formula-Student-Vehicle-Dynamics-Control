@@ -1,6 +1,7 @@
 #ifndef TORQUE_VECTORING_H
 #define TORQUE_VECTORING_H
 #include "ros/ros.h"
+#include <ros/package.h>
 
 // Messages
 #include "ctrl_msgs/ModeParameters.h"
