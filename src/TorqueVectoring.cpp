@@ -14,6 +14,7 @@ void TorqueVectoring::setup(ros::NodeHandle *nh)
     nh->param<bool>("/CTRL/TV/BalanceFrontRear", balance_front_rear, false);
     nh->param<bool>("/CTRL/TV/FeedbackOn", feedback_on, true);
     nh->param<bool>("/CTRL/TV/FeedforwardOn", feedforward_on, true);
+    nh->param<bool>("/CTRL/param/Simulation", simu_on, false);
     nh->param<int>("/CTRL/TV/Tuning", tuning, 0);
     nh->param<double>("/CTRL/freq/TorqueVectoring", freq, 100.0);
     nh->param<double>("/CTRL/vhcl/lr", lr, 0.7944);
@@ -203,7 +204,7 @@ void TorqueVectoring::safetyCommand()
         command = 0.0;
 
     // Only output command if we are in r2d mode
-    if (!r2d_enable)
+    if (!r2d_enable && !simu_on)
         command = 0.0;
 
     previous_command = command;
