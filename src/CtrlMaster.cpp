@@ -51,7 +51,6 @@ void CtrlMaster::setup(ros::NodeHandle *nh)
     rl_arrived = false;
     rr_arrived = false;
     battery_arrived = false;
-    soc_arrived = false;
 
     // Timers
     calculationTimer = nh->createTimer(ros::Duration(ts), &CtrlMaster::calculationTimerCallback, this);
@@ -103,7 +102,7 @@ void CtrlMaster::modeCallback(const ctrl_msgs::ModeParameters::ConstPtr &msg)
     if (!callbacks_arrived)
     {
         bool essential_callbacks =
-            tc_arrived && rb_arrived && pc_arrived && tv_arrived && battery_arrived && soc_arrived;
+            tc_arrived && rb_arrived && pc_arrived && tv_arrived && battery_arrived;
         bool motor_callbacks = (!awd || (fl_arrived && fr_arrived)) && rl_arrived && rr_arrived;
         if (ev)
             callbacks_arrived = essential_callbacks && throttle_arrived && brake_arrived && motor_callbacks;

@@ -182,8 +182,6 @@ void Subscribers::batteryStatusCallback(const el_msgs::BatteryStatus::ConstPtr &
 void Subscribers::socCallback(const shrd_msgs::StateOfCharge::ConstPtr &msg)
 {
     ctrl->soc = msg->soc;
-    if (!ctrl->soc_arrived)
-        ctrl->soc_arrived = true;
 }
 
 void Subscribers::ixtFrontCallback(const std_msgs::Float64MultiArray::ConstPtr &msg)

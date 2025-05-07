@@ -110,7 +110,7 @@ public:
     bool enable_tv, enable_rb, enable_pc, enable_tc, awd, dv, ev, first_time, first_time_enable_motors,
         first_time_throttle, rb_enable, pc_enable, enable_motor;
     bool callbacks_arrived, rb_arrived, pc_arrived, tc_arrived, tv_arrived, fl_arrived, fr_arrived, rl_arrived,
-        rr_arrived, throttle_arrived, as_commands_arrived, brake_arrived, battery_arrived, soc_arrived;
+        rr_arrived, throttle_arrived, as_commands_arrived, brake_arrived, battery_arrived;
 
     // Parameters
     double freq, i, r, ts, enable_cat, safety_gas, safety_brake, soc_neg_limit;
