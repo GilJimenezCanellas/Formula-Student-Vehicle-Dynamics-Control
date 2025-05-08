@@ -528,7 +528,8 @@ void TorqueVectoring::publish()
     msg.alpha2 = alpha_mz;
     msg.enableTV = active_control;
     msg.resetTV = reset;
-    msg.exitflag = command;
+    msg.exitflag = exit_flag;
+    msg.command = command;
 
     torqueVectoring_Pub.publish(msg);
 }

@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.0.2)
 project(torque_vectoring)
 
 ## Compile as C++11, supported in ROS Kinetic and newer
-add_compile_options(-std=c++17)
+add_compile_options($<$<COMPILE_LANGUAGE:CXX>:-std=c++17>)
 set(CMAKE_BUILD_TYPE "Release")
 
 ## Find catkin macros and libraries
