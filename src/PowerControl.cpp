@@ -97,7 +97,7 @@ void PowerControl::dynamicCallback(const ctrl_msgs::Estimation::ConstPtr &msg)
 
 void PowerControl::batteryStatusCallback(const el_msgs::BatteryStatus::ConstPtr &msg)
 {
-    P_bat = msg->Vbat * (msg->Current / 1000.0); // from mA to A
+    P_bat = msg->Vbat * msg->Current;
     if (!battery_arrived)
         battery_arrived = true;
 }
