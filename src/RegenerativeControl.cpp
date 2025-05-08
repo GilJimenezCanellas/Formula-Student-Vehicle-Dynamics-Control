@@ -102,7 +102,7 @@ void RegenerativeControl::dynamicCallback(const ctrl_msgs::Estimation::ConstPtr 
 void RegenerativeControl::batteryStatusCallback(const el_msgs::BatteryStatus::ConstPtr &msg)
 {
     V_bat = msg->Vbat;
-    I_bat = msg->Current / 1000.0; // from mA to A
+    I_bat = msg->Current;
     P_bat = V_bat * I_bat;
     if (!battery_arrived)
         battery_arrived = true;
