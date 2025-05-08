@@ -118,7 +118,7 @@ void Subscribers::tvCallback(const ctrl_msgs::TorqueVectoring::ConstPtr &msg)
     ctrl->tv_trq[1] = msg->frontRightTorque;
     ctrl->tv_trq[2] = msg->rearLeftTorque;
     ctrl->tv_trq[3] = msg->rearRightTorque;
-    ctrl->command = msg->exitflag;
+    ctrl->command = msg->command;
     if (!ctrl->tv_arrived)
         ctrl->tv_arrived = true;
 }
