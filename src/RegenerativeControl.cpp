@@ -114,7 +114,7 @@ void RegenerativeControl::tvCallback(const ctrl_msgs::TorqueVectoring::ConstPtr 
     Trq_tv[1] = msg->frontRightTorque;
     Trq_tv[2] = msg->rearLeftTorque;
     Trq_tv[3] = msg->rearRightTorque;
-    command = msg->exitflag;
+    command = msg->command;
     Trq_total_tv = Trq_tv[0] + Trq_tv[1] + Trq_tv[2] + Trq_tv[3];
     if (!tv_arrived)
         tv_arrived = true;
@@ -145,13 +145,13 @@ void RegenerativeControl::calculateIntensityTarget()
     if (timer_regen_target >= 0.0 && timer_regen_target < first_ramp_time)
         intensity_target =
             i_max * (factor_high - factor_low) * (timer_regen_target - 0.0) / first_ramp_time + factor_low * i_max;
-    else if (timer_regen_target >= first_ramp_time && timer_regen_target < (3.0 - second_ramp_time))
+    else if (timer_regen_target >= first_ramp_time && timer_regen_target < (4.0 - second_ramp_time))
         intensity_target = i_max * factor_high;
-    else if (timer_regen_target >= (3.0 - second_ramp_time) && timer_regen_target < 3.0)
+    else if (timer_regen_target >= (4.0 - second_ramp_time) && timer_regen_target < 4.0)
         intensity_target =
-            (i_nominal - i_max * factor_high) * (timer_regen_target - (3.0 - second_ramp_time)) / second_ramp_time +
+            (i_nominal - i_max * factor_high) * (timer_regen_target - (4.0 - second_ramp_time)) / second_ramp_time +
             i_max * factor_high;
-    else if (timer_regen_target >= 3.0)
+    else if (timer_regen_target >= 4.0)
         intensity_target = i_nominal;
 }
 
@@ -219,6 +219,7 @@ void RegenerativeControl::publish()
 
     msg.RBEnable = regen_enable && intensity_control && enable_control;
     msg.predictedIdc = -intensity_target;
-
+    msg.IntensityLimiter = intensity_control;
+    
     RegenerativeControl_Pub.publish(msg);
 }
