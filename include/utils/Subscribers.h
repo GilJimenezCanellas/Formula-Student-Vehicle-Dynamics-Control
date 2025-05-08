@@ -53,8 +53,8 @@ private:
     CtrlMaster* ctrl; // Pointer to access and modify TorqueVectoring members
 
     ros::Subscriber throttle_Sub;
-    ros::Subscriber as_comm_Sub;
     ros::Subscriber brake_Sub;
+    ros::Subscriber as_comm_Sub;
     ros::Subscriber tc_Sub;
     ros::Subscriber rb_Sub;
     ros::Subscriber pc_Sub;

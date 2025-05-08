@@ -5,6 +5,7 @@ Subscribers::Subscribers(CtrlMaster *ctrl_ref, ros::NodeHandle &nh) : ctrl(ctrl_
 {
     throttle_Sub =
         nh.subscribe<el_msgs::GeneralSensor>("/EL/Sensors/ThrottleEncoder", 10, &Subscribers::throttleCallback, this);
+    brake_Sub = nh.subscribe<el_msgs::GeneralSensor>("/EL/Sensors/BrakeEncoder", 10, &Subscribers::brakeCallback, this);
     as_comm_Sub = nh.subscribe<as_msgs::CarCommands>("/AS/C/commands", 10, &Subscribers::asCommCallback, this);
     tc_Sub = nh.subscribe<ctrl_msgs::TractionControl>("/CTRL/TractionControl", 10, &Subscribers::tcCallback, this);
     rb_Sub = nh.subscribe<ctrl_msgs::RegenerativeBrake>("/CTRL/RegenerativeBrake", 10, &Subscribers::rbCallback, this);
