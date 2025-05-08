@@ -183,7 +183,7 @@ void TractionControl::pcCallback(const ctrl_msgs::PowerControl::ConstPtr &msg)
         pc_arrived = true;
 }
 
-void TractionControl::tvCallback(const ctrl_msgs::TorqueVectoring::ConstPtr &msg) { command = msg->exitflag; }
+void TractionControl::tvCallback(const ctrl_msgs::TorqueVectoring::ConstPtr &msg) { command = msg->command; }
 
 void TractionControl::masterCallback(const ctrl_msgs::Master::ConstPtr &msg)
 {
