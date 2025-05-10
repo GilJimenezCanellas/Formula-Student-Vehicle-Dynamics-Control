@@ -122,7 +122,7 @@ public:
     int status_lim;
 
     // Limitations
-    double Trq_m_max, Trq_w_max, Fx_w_max, Fx_v_max, Vel_m_max;
+    double Trq_m_max, Trq_m_max_regen, Trq_w_max, Fx_w_max, Fx_v_max, Vel_m_max;
 
     // Arrays
     vector<double> Trq_m_actual, Vel_m_actual, Trq_m_enable, Temp_m_actual, Temp_inv_actual, tc_trq, tc_vel, rb_trq,
