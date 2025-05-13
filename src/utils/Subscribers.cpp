@@ -22,8 +22,8 @@ Subscribers::Subscribers(CtrlMaster *ctrl_ref, ros::NodeHandle &nh) : ctrl(ctrl_
     battery_Sub = nh.subscribe<el_msgs::BatteryStatus>("/EL/Accumulator/AccumulatorStatus", 10,
                                                         &Subscribers::batteryStatusCallback, this);
     soc_Sub = nh.subscribe<shrd_msgs::StateOfCharge>("/EL/Accumulator/SoC", 10, &Subscribers::socCallback, this);
-    ixt_front_Sub = nh.subscribe<std_msgs::Float64MultiArray>("/EL/InverterFront/IxTLoad", 10, &Subscribers::ixtFrontCallback, this);
-    ixt_rear_Sub = nh.subscribe<std_msgs::Float64MultiArray>("/EL/InverterRear/IxTLoad", 10, &Subscribers::ixtRearCallback, this);
+    ixt_front_Sub = nh.subscribe<shrd_msgs::IxT>("/EL/InverterFront/IxTLoad", 10, &Subscribers::ixtFrontCallback, this);
+    ixt_rear_Sub = nh.subscribe<shrd_msgs::IxT>("/EL/InverterRear/IxTLoad", 10, &Subscribers::ixtRearCallback, this);
 
     nh.param<double>("/CTRL/safety/BrakeThMin", brake_min, 0.2);
     nh.param<double>("/CTRL/safety/BrakeThMax", brake_max, 0.7);
@@ -185,14 +185,14 @@ void Subscribers::socCallback(const shrd_msgs::StateOfCharge::ConstPtr &msg)
     ctrl->soc = msg->soc;
 }
 
-void Subscribers::ixtFrontCallback(const std_msgs::Float64MultiArray::ConstPtr &msg)
+void Subscribers::ixtFrontCallback(const shrd_msgs::IxT::ConstPtr &msg)
 {
-    for (size_t i = 0; i < 2; ++i)
-        ctrl->Ixt[i] = msg->data[i];
+    ctrl->Ixt[0] = msg->IxTLeft;
+    ctrl->Ixt[1] = msg->IxTRight;
 }
 
-void Subscribers::ixtRearCallback(const std_msgs::Float64MultiArray::ConstPtr &msg)
+void Subscribers::ixtRearCallback(const shrd_msgs::IxT::ConstPtr &msg)
 {
-    for (size_t i = 0; i < 2; ++i)
-        ctrl->Ixt[i + 2] = msg->data[i];
+    ctrl->Ixt[2] = msg->IxTLeft;
+    ctrl->Ixt[3] = msg->IxTRight;
 }
