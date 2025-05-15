@@ -1,6 +1,8 @@
 // subscribers.cpp
 #include "../../include/utils/Subscribers.h"
 
+#include "../../include/CtrlMaster.h"
+
 Subscribers::Subscribers(CtrlMaster *ctrl_ref, ros::NodeHandle &nh) : ctrl(ctrl_ref)
 {
     throttle_Sub =
@@ -20,10 +22,10 @@ Subscribers::Subscribers(CtrlMaster *ctrl_ref, ros::NodeHandle &nh) : ctrl(ctrl_
     rrmotor_Sub =
         nh.subscribe<shrd_msgs::MotorOutput>("/EL/Inverter/RearRightMotor", 10, &Subscribers::rrmotorCallback, this);
     battery_Sub = nh.subscribe<el_msgs::BatteryStatus>("/EL/Accumulator/AccumulatorStatus", 10,
-                                                        &Subscribers::batteryStatusCallback, this);
-    soc_Sub = nh.subscribe<shrd_msgs::StateOfCharge>("/EL/Accumulator/SoC", 10, &Subscribers::socCallback, this);
+                                                       &Subscribers::batteryStatusCallback, this);
     ixt_front_Sub = nh.subscribe<shrd_msgs::IxT>("/EL/InverterFront/IxTLoad", 10, &Subscribers::ixtFrontCallback, this);
     ixt_rear_Sub = nh.subscribe<shrd_msgs::IxT>("/EL/InverterRear/IxTLoad", 10, &Subscribers::ixtRearCallback, this);
+    R2D_subscriber = nh.subscribe<el_msgs::Enable>("/EL/R2DControl/R2DComplete", 10, &Subscribers::R2DCallback, this);
 
     nh.param<double>("/CTRL/safety/BrakeThMin", brake_min, 0.2);
     nh.param<double>("/CTRL/safety/BrakeThMax", brake_max, 0.7);
@@ -38,12 +40,10 @@ void Subscribers::throttleCallback(const el_msgs::GeneralSensor::ConstPtr &msg)
         // Remap from the sensor values (throttle_min, throttle_max), to be (0.0, 1.0)
         double throttle_encoder = (double)msg->SensorValue / 100.0;
         if (throttle_encoder > throttle_min)
-            ctrl->throttle = min((throttle_encoder - throttle_min) / (throttle_max - throttle_min), 1.0);
+            ctrl->throttle = std::min((throttle_encoder - throttle_min) / (throttle_max - throttle_min), 1.0);
         else
             ctrl->throttle = 0.0;
-
-        if (!ctrl->throttle_arrived)
-            ctrl->throttle_arrived = true;
+        markArrival(ctrl->throttle_arrived);
     }
 }
 
@@ -51,9 +51,8 @@ void Subscribers::asCommCallback(const as_msgs::CarCommands::ConstPtr &msg)
 {
     if (ctrl->dv)
     {
-        ctrl->throttle = max(min((double)msg->motor, 1.0), 0.0);
-        if (!ctrl->as_commands_arrived)
-            ctrl->as_commands_arrived = true;
+        ctrl->throttle = std::max(std::min((double)msg->motor, 1.0), 0.0);
+        markArrival(ctrl->as_commands_arrived);
     }
 }
 
@@ -64,12 +63,10 @@ void Subscribers::brakeCallback(const el_msgs::GeneralSensor::ConstPtr &msg)
         // Remap from the sensor values (brake_min, brake_max), to be (0.0, 1.0)
         double brake_encoder = (double)msg->SensorValue / 100.0;
         if (brake_encoder > brake_min)
-            ctrl->brake = min((brake_encoder - brake_min) / (brake_max - brake_min), 1.0);
+            ctrl->brake = std::min((brake_encoder - brake_min) / (brake_max - brake_min), 1.0);
         else
             ctrl->brake = 0.0;
-
-        if (!ctrl->brake_arrived)
-            ctrl->brake_arrived = true;
+        markArrival(ctrl->brake_arrived);
     }
 }
 
@@ -85,8 +82,7 @@ void Subscribers::tcCallback(const ctrl_msgs::TractionControl::ConstPtr &msg)
     ctrl->tc_vel[2] = msg->rearLeftMaxAngularVelocity;
     ctrl->tc_vel[3] = msg->rearRightMaxAngularVelocity;
 
-    if (!ctrl->tc_arrived)
-        ctrl->tc_arrived = true;
+    markArrival(ctrl->tc_arrived);
 }
 
 void Subscribers::rbCallback(const ctrl_msgs::RegenerativeBrake::ConstPtr &msg)
@@ -97,8 +93,7 @@ void Subscribers::rbCallback(const ctrl_msgs::RegenerativeBrake::ConstPtr &msg)
     ctrl->rb_trq[3] = msg->rearRightTorque;
 
     ctrl->rb_enable = msg->RBEnable;
-    if (!ctrl->rb_arrived)
-        ctrl->rb_arrived = true;
+    markArrival(ctrl->rb_arrived);
 }
 
 void Subscribers::pcCallback(const ctrl_msgs::PowerControl::ConstPtr &msg)
@@ -109,8 +104,7 @@ void Subscribers::pcCallback(const ctrl_msgs::PowerControl::ConstPtr &msg)
     ctrl->pc_trq[3] = msg->rearRightTorque;
 
     ctrl->pc_enable = msg->enablePC;
-    if (!ctrl->pc_arrived)
-        ctrl->pc_arrived = true;
+    markArrival(ctrl->pc_arrived);
 }
 
 void Subscribers::tvCallback(const ctrl_msgs::TorqueVectoring::ConstPtr &msg)
@@ -120,8 +114,7 @@ void Subscribers::tvCallback(const ctrl_msgs::TorqueVectoring::ConstPtr &msg)
     ctrl->tv_trq[2] = msg->rearLeftTorque;
     ctrl->tv_trq[3] = msg->rearRightTorque;
     ctrl->command = msg->command;
-    if (!ctrl->tv_arrived)
-        ctrl->tv_arrived = true;
+    markArrival(ctrl->tv_arrived);
 }
 
 void Subscribers::flmotorCallback(const shrd_msgs::MotorOutput::ConstPtr &msg)
@@ -132,8 +125,7 @@ void Subscribers::flmotorCallback(const shrd_msgs::MotorOutput::ConstPtr &msg)
     ctrl->Temp_m_actual[0] = msg->motorTemperature;
     ctrl->Temp_inv_actual[0] = msg->inverterTemperature;
     ctrl->FW_active[0] = msg->FWActive;
-    if (!ctrl->fl_arrived)
-        ctrl->fl_arrived = true;
+    markArrival(ctrl->fl_arrived);
 }
 
 void Subscribers::frmotorCallback(const shrd_msgs::MotorOutput::ConstPtr &msg)
@@ -144,8 +136,7 @@ void Subscribers::frmotorCallback(const shrd_msgs::MotorOutput::ConstPtr &msg)
     ctrl->Temp_m_actual[1] = msg->motorTemperature;
     ctrl->Temp_inv_actual[1] = msg->inverterTemperature;
     ctrl->FW_active[1] = msg->FWActive;
-    if (!ctrl->fr_arrived)
-        ctrl->fr_arrived = true;
+    markArrival(ctrl->fr_arrived);
 }
 
 void Subscribers::rlmotorCallback(const shrd_msgs::MotorOutput::ConstPtr &msg)
@@ -156,8 +147,7 @@ void Subscribers::rlmotorCallback(const shrd_msgs::MotorOutput::ConstPtr &msg)
     ctrl->Temp_m_actual[2] = msg->motorTemperature;
     ctrl->Temp_inv_actual[2] = msg->inverterTemperature;
     ctrl->FW_active[2] = msg->FWActive;
-    if (!ctrl->rl_arrived)
-        ctrl->rl_arrived = true;
+    markArrival(ctrl->rl_arrived);
 }
 
 void Subscribers::rrmotorCallback(const shrd_msgs::MotorOutput::ConstPtr &msg)
@@ -168,21 +158,14 @@ void Subscribers::rrmotorCallback(const shrd_msgs::MotorOutput::ConstPtr &msg)
     ctrl->Temp_m_actual[3] = msg->motorTemperature;
     ctrl->Temp_inv_actual[3] = msg->inverterTemperature;
     ctrl->FW_active[3] = msg->FWActive;
-    if (!ctrl->rr_arrived)
-        ctrl->rr_arrived = true;
+    markArrival(ctrl->rr_arrived);
 }
 
 void Subscribers::batteryStatusCallback(const el_msgs::BatteryStatus::ConstPtr &msg)
 {
     ctrl->T_bat = msg->Tmax;
-    ctrl->V_max = msg->Vmax;
-    if (!ctrl->battery_arrived)
-        ctrl->battery_arrived = true;
-}
-
-void Subscribers::socCallback(const shrd_msgs::StateOfCharge::ConstPtr &msg)
-{
-    ctrl->soc = msg->soc;
+    ctrl->Vmax = msg->Vmax;
+    markArrival(ctrl->battery_arrived);
 }
 
 void Subscribers::ixtFrontCallback(const shrd_msgs::IxT::ConstPtr &msg)
@@ -195,4 +178,9 @@ void Subscribers::ixtRearCallback(const shrd_msgs::IxT::ConstPtr &msg)
 {
     ctrl->Ixt[2] = msg->IxTLeft;
     ctrl->Ixt[3] = msg->IxTRight;
+}
+
+void Subscribers::R2DCallback(const el_msgs::Enable::ConstPtr &msg)
+{
+    ctrl->enable_start = ctrl->simu_on || msg->Enable;
 }

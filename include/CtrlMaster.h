@@ -15,17 +15,14 @@
 #include "el_msgs/GeneralSensor.h"
 #include "shrd_msgs/MotorInput.h"
 #include "shrd_msgs/MotorOutput.h"
-#include "shrd_msgs/StateOfCharge.h"
 #include "shrd_msgs/StatusLimitation.h"
+#include "utils/Subscribers.h"
 
 // General includes
 #include <algorithm>
+#include <array>
 #include <cmath>
-#include <vector>
-
-using namespace std;
-
-class Subscribers;
+#include <memory>
 
 /* Status Limitations:
 bit0: Traction Control FL active
@@ -40,7 +37,7 @@ bit8: Field Weakening RR active
 bit9: Plausability
 bit10: Front angular velocities in regenerative braking
 bit11: Rear angular velocities in regenerative braking
-bit12: Soc in regenerative braking
+bit12: Vmax in regenerative braking
 bit13: Temperature Battery
 bit14: Temperature Motor FL
 bit15: Temperature Motor FR
@@ -69,7 +66,7 @@ enum StatusLimitations
     PLAUSABILITY = 1 << 9,
     ANGULAR_VEL_FRONT_REGEN = 1 << 10,
     ANGULAR_VEL_REAR_REGEN = 1 << 11,
-    SOC_REGEN = 1 << 12,
+    VMAX_REGEN = 1 << 12,
     TEMP_BATTERY = 1 << 13,
     TEMP_MOTOR_FL = 1 << 14,
     TEMP_MOTOR_FR = 1 << 15,
@@ -91,7 +88,7 @@ public:
     CtrlMaster();
     void setup(ros::NodeHandle *nh);
 
-    Subscribers* subs;
+    std::unique_ptr<Subscribers> subs;
 
     // Ros objects
     ros::Publisher CtrlMaster_Pub;
@@ -107,28 +104,32 @@ public:
     ros::Timer calculationTimer;
 
     // Flags
-    bool enable_tv, enable_rb, enable_pc, enable_tc, awd, dv, ev, first_time, first_time_enable_motors,
-        first_time_throttle, rb_enable, pc_enable, enable_motor;
-    bool callbacks_arrived, rb_arrived, pc_arrived, tc_arrived, tv_arrived, fl_arrived, fr_arrived, rl_arrived,
-        rr_arrived, throttle_arrived, as_commands_arrived, brake_arrived, battery_arrived;
+    bool enable_tv, enable_rb, enable_pc, enable_tc, awd, dv, ev, first_time = true, rb_enable, pc_enable,
+         enable_start = false, simu_on = false;
+    bool callbacks_arrived = false, rb_arrived = false, pc_arrived = false, tc_arrived = false, tv_arrived = false,
+         fl_arrived = false, fr_arrived = false, rl_arrived = false, rr_arrived = false, throttle_arrived = false,
+         as_commands_arrived = false, brake_arrived = false, battery_arrived = false;
 
     // Parameters
-    double freq, i, r, ts, enable_cat, safety_gas, safety_brake, soc_neg_limit;
-    double vel_safety_1 = 100.0 * M_PI / 30, vel_safety_2 = 500.0 * M_PI / 30, vel_safety_3 = 1000.0 * M_PI / 30;
+    double freq, i, r, ts, enable_cat, safety_gas, safety_brake;
+    double vel_safety_1 = 100.0 * M_PI / 30, vel_safety_2 = 500.0 * M_PI / 30, vel_safety_3 = 1000.0 * M_PI / 30,
+           temp_inv_warning, temp_inv_limit, temp_m_warning, temp_m_limit, ixt_warning, ixt_limit, temp_bat_warning,
+           temp_bat_limit, Vmax_warning, Vmax_limit;
     int n_motors;
 
     // Variables
-    double throttle, command, plausability, temp_factor_bat, T_bat, V_max, brake, soc_factor, soc;
-    int status_lim;
+    double throttle, command, plausability = 1, temp_factor_bat, T_bat, Vmax, brake, Vmax_factor;
+    uint32_t status_lim, last_status_lim = 0, prev_status_lim_tc = 0;
 
     // Limitations
     double Trq_m_max, Trq_m_max_regen, Trq_w_max, Fx_w_max, Fx_v_max, Vel_m_max;
 
     // Arrays
-    vector<double> Trq_m_actual, Vel_m_actual, Trq_m_enable, Temp_m_actual, Temp_inv_actual, tc_trq, tc_vel, rb_trq,
-        pc_trq, tv_trq, Trq_m_ref, Vel_m_ref, prev_Vel_ref, Trq_final_enable, temp_factor_mot, temp_factor_inverter,
-        ixt_factor, vel_factor, Ixt;
-    vector<bool> FW_active;
+    std::array<double, 4> Trq_m_actual, Vel_m_actual, Trq_m_enable, Temp_m_actual, Temp_inv_actual, tc_trq, tc_vel,
+        rb_trq, pc_trq, tv_trq, Trq_m_ref, Vel_m_ref, prev_Vel_ref, Trq_final_enable, temp_factor_mot,
+        temp_factor_inverter, ixt_factor, Ixt;
+    std::array<double, 2> vel_factor;
+    std::array<bool, 4> FW_active;
 
     // Callbacks
     void modeCallback(const ctrl_msgs::ModeParameters::ConstPtr &msg);
@@ -144,8 +145,18 @@ public:
     void checkTemperaturesMotors();
     void checkTemperaturesInverters();
     void checkIxt();
-    void checkSoc();
+    void checkVmax();
     void checkAngularVelocity();
     void publish();
+
+    // Utility function to compute linear safety factors between [warning, limit]
+    static inline double computeSafetyFactor(double value, double warning, double limit)
+    {
+        if (warning >= limit)
+            return 0.0; // wrong parameters
+
+        double factor = (limit - value) / (limit - warning);
+        return std::clamp(factor, 0.0, 1.0);
+    }
 };
 #endif

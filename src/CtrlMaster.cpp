@@ -1,5 +1,17 @@
 #include "../include/CtrlMaster.h"
+
 #include "../include/utils/Subscribers.h"
+
+namespace
+{
+    static const uint32_t TC_MASKS[4] = {TC_FL_ACTIVE, TC_FR_ACTIVE, TC_RL_ACTIVE, TC_RR_ACTIVE};
+    static const uint32_t temp_motor_flags[4] = {TEMP_MOTOR_FL, TEMP_MOTOR_FR, TEMP_MOTOR_RL, TEMP_MOTOR_RR};
+    static const uint32_t temp_pm_flags[4] = {TEMP_PM_FL, TEMP_PM_FR, TEMP_PM_RL, TEMP_PM_RR};
+    static const uint32_t ixt_pm_flags[4] = {IXT_PM_FL, IXT_PM_FR, IXT_PM_RL, IXT_PM_RR};
+    static const uint32_t fw_flags[4] = {FW_FL_ACTIVE, FW_FR_ACTIVE, FW_RL_ACTIVE, FW_RR_ACTIVE};
+    constexpr float TC_HYST_ON = 0.0f;
+    constexpr float TC_HYST_OFF = -10.0f;
+}
 
 CtrlMaster::CtrlMaster() {}
 
@@ -8,14 +20,24 @@ void CtrlMaster::setup(ros::NodeHandle *nh)
     // Load parameters
     nh->param<bool>("/CTRL/AWD", awd, true);
     nh->param<bool>("/CTRL/dv_mode", dv, false);
+    nh->param<bool>("/CTRL/param/Simulation", simu_on, false);
     nh->param<double>("/CTRL/freq/CtrlMaster", freq, 100.0);
     nh->param<double>("/CTRL/vhcl/i", i, 9.05);
     nh->param<double>("/CTRL/vhcl/WheelRadius", r, 0.2032);
     nh->param<double>("/CTRL/safety/Gas", safety_gas, 0.1);
     nh->param<double>("/CTRL/safety/Brake", safety_brake, 0.35);
-    nh->param<double>("/CTRL/SoC/NegLimit", soc_neg_limit, 95.0);
+    nh->param<double>("/CTRL/safety/TempBatWarning", temp_bat_warning, 55.0);
+    nh->param<double>("/CTRL/safety/TempBatLimit", temp_bat_limit, 60.0);
+    nh->param<double>("/CTRL/safety/TempInverterWarning", temp_inv_warning, 105.0);
+    nh->param<double>("/CTRL/safety/TempInverterLimit", temp_inv_limit, 110.0);
+    nh->param<double>("/CTRL/safety/TempMotorWarning", temp_m_warning, 120.0);
+    nh->param<double>("/CTRL/safety/TempMotorLimit", temp_m_limit, 130.0);
+    nh->param<double>("/CTRL/safety/IxtWarning", ixt_warning, 1.8);
+    nh->param<double>("/CTRL/safety/IxtLimit", ixt_limit, 1.9);
+    nh->param<double>("/CTRL/safety/VmaxWarning", Vmax_warning, 3.95);
+    nh->param<double>("/CTRL/safety/VmaxLimit", Vmax_limit, 4.05);
 
-    subs = new Subscribers(this, *nh);
+    subs = std::make_unique<Subscribers>(this, *nh);
 
     // Subscribers
     mode_Sub = nh->subscribe<ctrl_msgs::ModeParameters>("/CTRL/ModeParameters", 10, &CtrlMaster::modeCallback, this);
@@ -32,50 +54,10 @@ void CtrlMaster::setup(ros::NodeHandle *nh)
     ts = 1 / freq;            // sample time
     n_motors = (awd) ? 4 : 2; // number of motors
     ev = !dv;                 // EV or DV mode
-    first_time = true;
-    first_time_enable_motors = false;
-    first_time_throttle = false;
-    plausability = 1;
-
-    // Callbacks confirmation
-    callbacks_arrived = false;
-    throttle_arrived = false;
-    as_commands_arrived = false;
-    brake_arrived = false;
-    tc_arrived = false;
-    rb_arrived = false;
-    pc_arrived = false;
-    tv_arrived = false;
-    fl_arrived = false;
-    fr_arrived = false;
-    rl_arrived = false;
-    rr_arrived = false;
-    battery_arrived = false;
 
     // Timers
     calculationTimer = nh->createTimer(ros::Duration(ts), &CtrlMaster::calculationTimerCallback, this);
     calculationTimer.stop();
-
-    Trq_m_actual.resize(4);
-    Vel_m_actual.resize(4);
-    Trq_m_enable.resize(4);
-    Temp_m_actual.resize(4);
-    Temp_inv_actual.resize(4);
-    FW_active.resize(4);
-    tc_trq.resize(4);
-    tc_vel.resize(4);
-    rb_trq.resize(4);
-    pc_trq.resize(4);
-    tv_trq.resize(4);
-    Trq_m_ref.resize(4);
-    Vel_m_ref.resize(4);
-    prev_Vel_ref.resize(4);
-    Trq_final_enable.resize(4);
-    temp_factor_mot.resize(4);
-    temp_factor_inverter.resize(4);
-    ixt_factor.resize(4);
-    Ixt.resize(4);
-    vel_factor.resize(2);
 }
 
 void CtrlMaster::calculationTimerCallback(const ros::TimerEvent &event)
@@ -83,7 +65,7 @@ void CtrlMaster::calculationTimerCallback(const ros::TimerEvent &event)
     enableStart();       // fill Trq_final_enable vector
     selectTargets();     // select the targets for the motors (trq, vel)
     safetyLimitations(); // apply individual and general limitations to the motors outputs
-    statusLimitation();    // determine what is limiting the torque
+    statusLimitation();  // determine what is limiting the torque
     publish();           // publish the results
 }
 
@@ -94,16 +76,15 @@ void CtrlMaster::modeCallback(const ctrl_msgs::ModeParameters::ConstPtr &msg)
     enable_rb = msg->RBEnableMode;
     enable_pc = msg->PCEnableMode;
     enable_tc = msg->TCEnableMode;
-    Trq_m_max = msg->setpointTorque;                                    // Motor Torque max
-    Trq_w_max = Trq_m_max * i;                                          // Wheel Torque max
-    Fx_w_max = Trq_w_max / r;                                           // Wheel Force max
-    Fx_v_max = Fx_w_max * n_motors;                                     // Vehicle Force max
-    Vel_m_max = msg->desiredMaximumVelocity;                            // Maximum motor velocity in rad/s
-    Trq_m_max_regen = msg->desiredMaximumRegenTorque / (n_motors * i);  // Motor Regen Torque max (Nm)
+    Trq_m_max = msg->setpointTorque;                                   // Motor Torque max
+    Trq_w_max = Trq_m_max * i;                                         // Wheel Torque max
+    Fx_w_max = Trq_w_max / r;                                          // Wheel Force max
+    Fx_v_max = Fx_w_max * n_motors;                                    // Vehicle Force max
+    Vel_m_max = msg->desiredMaximumVelocity;                           // Maximum motor velocity in rad/s
+    Trq_m_max_regen = msg->desiredMaximumRegenTorque / (n_motors * i); // Motor Regen Torque max (Nm)
     if (!callbacks_arrived)
     {
-        bool essential_callbacks =
-            tc_arrived && rb_arrived && pc_arrived && tv_arrived && battery_arrived;
+        bool essential_callbacks = tc_arrived && rb_arrived && pc_arrived && tv_arrived && battery_arrived;
         bool motor_callbacks = (!awd || (fl_arrived && fr_arrived)) && rl_arrived && rr_arrived;
         if (ev)
             callbacks_arrived = essential_callbacks && throttle_arrived && brake_arrived && motor_callbacks;
@@ -119,22 +100,21 @@ void CtrlMaster::modeCallback(const ctrl_msgs::ModeParameters::ConstPtr &msg)
 
 void CtrlMaster::enableStart()
 {
-    bool enables_motors = ((Trq_m_enable[0] && Trq_m_enable[1]) || !awd) && Trq_m_enable[2] && Trq_m_enable[3];
-    if (dv)
-        enable_motor = enables_motors;
+    if (!enable_start)
+    {
+        bool enables_motors = ((Trq_m_enable[0] && Trq_m_enable[1]) || !awd) && Trq_m_enable[2] && Trq_m_enable[3];
+        if (dv)
+            enable_start = enables_motors;
+        else
+            enable_start = (throttle <= 0.1) && enables_motors;
+
+        for (size_t wheel = 0; wheel < 4; ++wheel)
+            Trq_final_enable[wheel] = enable_start;
+    }
     else
     {
-        if (enables_motors && !first_time_enable_motors)
-            first_time_enable_motors = true;
-        if (throttle <= 0.05 && first_time_enable_motors && !first_time_throttle)
-            first_time_throttle = true;
-        if (first_time_enable_motors && first_time_throttle)
-            enable_motor = true;
-    }
-    for (size_t wheel = 0; wheel < 4; ++wheel)
-    {
-        bool trq_final_enable = enable_motor * Trq_m_enable[wheel];
-        Trq_final_enable[wheel] = (trq_final_enable) ? 1.0 : 0.0;
+        for (size_t wheel = 0; wheel < 4; ++wheel)
+            Trq_final_enable[wheel] = Trq_m_enable[wheel];
     }
 }
 
@@ -143,29 +123,29 @@ void CtrlMaster::selectTargets()
     // Torque targets
     if (command < 0.0)
     {
-        Trq_m_ref[0] = enable_cat * Trq_final_enable[0] * max((tv_trq[0] + rb_trq[0]), -Trq_m_max_regen);
-        Trq_m_ref[1] = enable_cat * Trq_final_enable[1] * max((tv_trq[1] + rb_trq[1]), -Trq_m_max_regen);
-        Trq_m_ref[2] = enable_cat * Trq_final_enable[2] * max((tv_trq[2] + rb_trq[2]), -Trq_m_max_regen);
-        Trq_m_ref[3] = enable_cat * Trq_final_enable[3] * max((tv_trq[3] + rb_trq[3]), -Trq_m_max_regen);
+        Trq_m_ref[0] = enable_cat * Trq_final_enable[0] * std::max((tv_trq[0] + rb_trq[0]), -Trq_m_max_regen);
+        Trq_m_ref[1] = enable_cat * Trq_final_enable[1] * std::max((tv_trq[1] + rb_trq[1]), -Trq_m_max_regen);
+        Trq_m_ref[2] = enable_cat * Trq_final_enable[2] * std::max((tv_trq[2] + rb_trq[2]), -Trq_m_max_regen);
+        Trq_m_ref[3] = enable_cat * Trq_final_enable[3] * std::max((tv_trq[3] + rb_trq[3]), -Trq_m_max_regen);
     }
     else if (command >= 0.0)
     {
-        Trq_m_ref[0] = enable_cat * Trq_final_enable[0] * min((tv_trq[0] + pc_trq[0] + tc_trq[0]), Trq_m_max);
-        Trq_m_ref[1] = enable_cat * Trq_final_enable[1] * min((tv_trq[1] + pc_trq[1] + tc_trq[1]), Trq_m_max);
-        Trq_m_ref[2] = enable_cat * Trq_final_enable[2] * min((tv_trq[2] + pc_trq[2] + tc_trq[2]), Trq_m_max);
-        Trq_m_ref[3] = enable_cat * Trq_final_enable[3] * min((tv_trq[3] + pc_trq[3] + tc_trq[3]), Trq_m_max);
+        Trq_m_ref[0] = enable_cat * Trq_final_enable[0] * std::min((tv_trq[0] + pc_trq[0] + tc_trq[0]), Trq_m_max);
+        Trq_m_ref[1] = enable_cat * Trq_final_enable[1] * std::min((tv_trq[1] + pc_trq[1] + tc_trq[1]), Trq_m_max);
+        Trq_m_ref[2] = enable_cat * Trq_final_enable[2] * std::min((tv_trq[2] + pc_trq[2] + tc_trq[2]), Trq_m_max);
+        Trq_m_ref[3] = enable_cat * Trq_final_enable[3] * std::min((tv_trq[3] + pc_trq[3] + tc_trq[3]), Trq_m_max);
     }
 
-    for (size_t motor; motor < n_motors; ++motor)
+    for (size_t motor = 0; motor < n_motors; ++motor)
         prev_Vel_ref[motor] = Vel_m_ref[motor];
 
     // Velocity targets
     if (enable_tc)
     {
-        Vel_m_ref[0] = min(tc_vel[0], Vel_m_max);
-        Vel_m_ref[1] = min(tc_vel[1], Vel_m_max);
-        Vel_m_ref[2] = min(tc_vel[2], Vel_m_max);
-        Vel_m_ref[3] = min(tc_vel[3], Vel_m_max);
+        Vel_m_ref[0] = std::min(tc_vel[0], Vel_m_max);
+        Vel_m_ref[1] = std::min(tc_vel[1], Vel_m_max);
+        Vel_m_ref[2] = std::min(tc_vel[2], Vel_m_max);
+        Vel_m_ref[3] = std::min(tc_vel[3], Vel_m_max);
     }
     else
     {
@@ -184,10 +164,10 @@ void CtrlMaster::safetyLimitations()
     checkTemperaturesMotors();
     checkTemperaturesInverters();
     checkIxt();
-    checkSoc();
+    checkVmax();
     checkAngularVelocity();
 
-    double general_factors = plausability * temp_factor_bat * soc_factor;
+    double general_factors = plausability * temp_factor_bat * Vmax_factor;
 
     Trq_m_ref[0] *= temp_factor_mot[0] * temp_factor_inverter[0] * ixt_factor[0] * vel_factor[0] * general_factors;
     Trq_m_ref[1] *= temp_factor_mot[1] * temp_factor_inverter[1] * ixt_factor[1] * vel_factor[0] * general_factors;
@@ -202,8 +182,6 @@ void CtrlMaster::checkPlausability()
         plausability = 0.0;
     else if (plausability == 0.0 && throttle < safety_gas && brake < safety_brake)
         plausability = 1.0;
-    else
-        plausability = plausability;
 
     ctrl_msgs::PowerControl msg;
     msg.header.stamp = ros::Time::now();
@@ -226,7 +204,7 @@ void CtrlMaster::checkTemperaturesBat()
     //     temp_factor_bat = (T_bat >= 60) ? 0.0 : (T_bat >= 55) ? (55 - T_bat) / 5 : 1.0;
 
     // otherwise
-    temp_factor_bat = (T_bat >= 60) ? 0.0 : (T_bat >= 55) ? (55 - T_bat) / 5 : 1.0;
+    temp_factor_bat = computeSafetyFactor(T_bat, temp_bat_warning, temp_bat_limit);
 
     if (temp_factor_bat < 1.0)
         status_lim |= TEMP_BATTERY;
@@ -235,92 +213,32 @@ void CtrlMaster::checkTemperaturesBat()
 void CtrlMaster::checkTemperaturesMotors()
 {
     // Validat per Niklas Fischer (27-02-2025 - 08:48 - mail powertrain)
-    for (int wheel = 0; wheel < 4; ++wheel)
+    for (size_t wheel = 0; wheel < 4; ++wheel)
     {
-        temp_factor_mot[wheel] = (Temp_m_actual[wheel] >= 130) ? 0.0 :
-                                 (Temp_m_actual[wheel] >= 120) ? 1.0 + (120 - Temp_m_actual[wheel]) / 10 :
-                                                                 1.0;
+        temp_factor_mot[wheel] = computeSafetyFactor(Temp_m_actual[wheel], temp_m_warning, temp_m_limit);
         if (temp_factor_mot[wheel] < 1.0)
-        {
-            switch (wheel)
-            {
-                case 0:
-                    status_lim |= TEMP_MOTOR_FL;
-                    break;
-                case 1:
-                    status_lim |= TEMP_MOTOR_FR;
-                    break;
-                case 2:
-                    status_lim |= TEMP_MOTOR_RL;
-                    break;
-                case 3:
-                    status_lim |= TEMP_MOTOR_RR;
-                    break;
-                default:
-                    break;
-            }
-        }
+            status_lim |= temp_motor_flags[wheel];
     }
 }
 
 void CtrlMaster::checkTemperaturesInverters()
 {
     // Validat per Default Value del Datasheed (0x2901 / 0x03 i 0x04 - CEAA0AA061ADevice.xml)
-    for (int wheel = 0; wheel < 4; ++wheel)
+    for (size_t wheel = 0; wheel < 4; ++wheel)
     {
-        temp_factor_inverter[wheel] = (Temp_inv_actual[wheel] >= 105) ? 0.0 :
-                                      (Temp_inv_actual[wheel] >= 100) ? 1.0 + (100 - Temp_inv_actual[wheel]) / 5 :
-                                                                        1.0;
+        temp_factor_inverter[wheel] = computeSafetyFactor(Temp_inv_actual[wheel], temp_inv_warning, temp_inv_limit);
         if (temp_factor_inverter[wheel] < 1.0)
-        {
-            switch (wheel)
-            {
-                case 0:
-                    status_lim |= TEMP_PM_FL;
-                    break;
-                case 1:
-                    status_lim |= TEMP_PM_FR;
-                    break;
-                case 2:
-                    status_lim |= TEMP_PM_RL;
-                    break;
-                case 3:
-                    status_lim |= TEMP_PM_RR;
-                    break;
-                default:
-                    break;
-            }
-        }
+            status_lim |= temp_pm_flags[wheel];
     }
 }
 
 void CtrlMaster::checkIxt()
 {
-    for (int wheel = 0; wheel < 4; ++wheel)
+    for (size_t wheel = 0; wheel < 4; ++wheel)
     {
-        ixt_factor[wheel] = (Ixt[wheel] >= 1.9) ? 0.0 :
-                            (Ixt[wheel] >= 1.8) ? 1.0 + (1.8 - Ixt[wheel]) / 0.1 :
-                                                  1.0;
+        ixt_factor[wheel] = computeSafetyFactor(Ixt[wheel], ixt_warning, ixt_limit);
         if (ixt_factor[wheel] < 1.0)
-        {
-            switch (wheel)
-            {
-                case 0:
-                    status_lim |= IXT_PM_FL;
-                    break;
-                case 1:
-                    status_lim |= IXT_PM_FR;
-                    break;
-                case 2:
-                    status_lim |= IXT_PM_RL;
-                    break;
-                case 3:
-                    status_lim |= IXT_PM_RR;
-                    break;
-                default:
-                    break;
-            }
-        }
+            status_lim |= ixt_pm_flags[wheel];
     }
 }
 
@@ -328,6 +246,7 @@ void CtrlMaster::checkAngularVelocity()
 {
     if (command < 0)
     {
+        // Activate regenerative braking if both axle motors exceed ~350 RPM
         double velocity_enable;
         if ((Vel_m_actual[0] > 350 * M_PI / 30 && Vel_m_actual[1] > 350 * M_PI / 30) ||
             (Vel_m_actual[2] > 350 * M_PI / 30 && Vel_m_actual[3] > 350 * M_PI / 30))
@@ -335,8 +254,8 @@ void CtrlMaster::checkAngularVelocity()
         else
             velocity_enable = 0.0;
 
-        double min_vel_r = min(Vel_m_actual[0], Vel_m_actual[1]);
-        double min_vel_f = min(Vel_m_actual[2], Vel_m_actual[3]);
+        double min_vel_r = std::min(Vel_m_actual[0], Vel_m_actual[1]);
+        double min_vel_f = std::min(Vel_m_actual[2], Vel_m_actual[3]);
         double vel_factor_r, vel_factor_f;
 
         if (min_vel_r < vel_safety_1)
@@ -372,50 +291,52 @@ void CtrlMaster::checkAngularVelocity()
         status_lim |= ANGULAR_VEL_REAR_REGEN;
 }
 
-void CtrlMaster::checkSoc()
+void CtrlMaster::checkVmax()
 {
-    if (command < 0) 
-        // More reliable to use max cell voltage than SoC 
-        // (SoC is initialy calculated with Vmin, and estimated with current integral)
-        // soc_factor = (soc >= soc_neg_limit) ? 0.0 : (soc >= soc_neg_limit - 5.0) ? (soc_neg_limit - soc) / 5.0 : 1.0;
-        soc_factor = (V_max >= 4.1) ? 0.0 : (V_max >= 4.0) ? (4.1 - V_max) / 0.1 : 1.0;
+    // More reliable to use max cell voltage than SoC
+    if (command < 0)
+        Vmax_factor = computeSafetyFactor(Vmax, Vmax_warning, Vmax_limit);
     else
-        soc_factor = 1.0;
+        Vmax_factor = 1.0;
 
-    if (soc_factor < 1.0)
-        status_lim |= SOC_REGEN;
+    if (Vmax_factor < 1.0)
+        status_lim |= VMAX_REGEN;
 }
 
 void CtrlMaster::statusLimitation()
 {
-    // Detect traction control 
-    if (Vel_m_actual[0] > prev_Vel_ref[0])
-        status_lim |= TC_FL_ACTIVE;
-    if (Vel_m_actual[1] > prev_Vel_ref[1])
-        status_lim |= TC_FR_ACTIVE;
-    if (Vel_m_actual[2] > prev_Vel_ref[2])
-        status_lim |= TC_RL_ACTIVE;
-    if (Vel_m_actual[3] > prev_Vel_ref[3])
-        status_lim |= TC_RR_ACTIVE;
+    // Detect traction control
+    for (size_t wheel = 0; wheel < 4; ++wheel)
+    {
+        float diff = Vel_m_actual[wheel] - prev_Vel_ref[wheel];
+        bool was_active = prev_status_lim_tc & TC_MASKS[wheel];
+
+        if (!was_active && diff > TC_HYST_ON)
+            prev_status_lim_tc |= TC_MASKS[wheel];
+        else if (was_active && diff < TC_HYST_OFF) // 10 rad/s ~= 100 rpm
+            prev_status_lim_tc &= ~TC_MASKS[wheel];
+
+        if (prev_status_lim_tc & TC_MASKS[wheel])
+            status_lim |= TC_MASKS[wheel];
+    }
 
     // Detect power limiter or intensity limiter
     if (pc_enable || rb_enable)
         status_lim |= POWER_INTENSITY_LIMITER;
-    
-    // Detect Field Weakening operation
-    if (FW_active[0])
-        status_lim |= FW_FL_ACTIVE;
-    if (FW_active[1])
-        status_lim |= FW_FR_ACTIVE;
-    if (FW_active[2])
-        status_lim |= FW_RL_ACTIVE;
-    if (FW_active[3])
-        status_lim |= FW_RR_ACTIVE;
 
-    shrd_msgs::StatusLimitation msg;
-    msg.header.stamp = ros::Time::now();
-    msg.StatusLimitation = status_lim;
-    status_lim_Pub.publish(msg);
+    // Detect Field Weakening operation
+    for (size_t motor = 0; motor < 4; ++motor)
+        if (FW_active[motor])
+            status_lim |= fw_flags[motor];
+
+    if (status_lim != last_status_lim)
+    {
+        shrd_msgs::StatusLimitation msg;
+        msg.header.stamp = ros::Time::now();
+        msg.StatusLimitation = status_lim;
+        status_lim_Pub.publish(msg);
+        last_status_lim = status_lim;
+    }
 }
 
 void CtrlMaster::publish()
