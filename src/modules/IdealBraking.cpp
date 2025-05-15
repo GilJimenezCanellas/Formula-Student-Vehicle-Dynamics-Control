@@ -1,4 +1,7 @@
 #include "../../include/modules/IdealBraking.h"
+#include "../../include/TorqueVectoring.h"
+#include <algorithm>
+#include <cmath>
 
 IdealBraking::IdealBraking(TorqueVectoring* tv_ptr, ros::NodeHandle& nh) : tv(tv_ptr)
 {
@@ -22,11 +25,11 @@ void IdealBraking::computeIdealCurveRegen()
             double ax_el_target = tv->Fx_ref / tv->m;
             ax_total_target = ax_el_target + ax_hy_actual;
             Fx_total_f = computeIdealForceFront();
-            Fx_el_f = max(Fx_total_f - Fx_hy_actual_f, tv->Fx_v_min / 2);
+            Fx_el_f = std::max(Fx_total_f - Fx_hy_actual_f, tv->Fx_v_min / 2);
             if (Fx_el_f == tv->Fx_v_min / 2)
                 ax_total_target = computeIdealDecc(Fx_hy_actual_f + Fx_el_f);
 
-            Fx_el_r = max(ax_total_target * tv->m - Fx_el_f - Fx_hy_actual_f - Fx_hy_actual_r, tv->Fx_v_min / 2);
+            Fx_el_r = std::max(ax_total_target * tv->m - Fx_el_f - Fx_hy_actual_f - Fx_hy_actual_r, tv->Fx_v_min / 2);
             tv->Trq_m_ref[0] = tv->Trq_m_ref[1] = Fx_el_f * tv->r / (tv->i * 2);
             tv->Trq_m_ref[2] = tv->Trq_m_ref[3] = Fx_el_r * tv->r / (tv->i * 2);
         }
@@ -40,7 +43,7 @@ void IdealBraking::computeIdealCurveRegen()
                 ax_total_target = computeIdealDecc(Fx_hy_actual_f);
                 double Fx_el_at_start_hy = tv->Fx_v_min * brake_max / 2;
                 double Fx_el_ideal = (ax_total_target * tv->m - Fx_hy_actual_f - Fx_hy_actual_r) / 2;
-                Fx_el_r = min(max(Fx_el_ideal, min(Fx_el_at_start_hy, tv->Fx_ref / 2)), tv->Fx_ref / 2);
+                Fx_el_r = std::min(std::max(Fx_el_ideal, std::min(Fx_el_at_start_hy, tv->Fx_ref / 2)), tv->Fx_ref / 2);
             }
 
             tv->Trq_m_ref[0] = tv->Trq_m_ref[1] = 0.0;
@@ -112,5 +115,5 @@ double IdealBraking::computeIdealDecc(double Fx_front)
 {
     // Considering negative Fx for braking, change sign of input and output
     return -((-tv->lr * g / (2.0 * h_cog)) +
-           sqrt(pow(tv->lr * g / (2.0 * h_cog), 2) + ((tv->lf + tv->lr) * g / (tv->m * h_cog)) * -Fx_front));
+           std::sqrt(std::pow(tv->lr * g / (2.0 * h_cog), 2) + ((tv->lf + tv->lr) * g / (tv->m * h_cog)) * -Fx_front));
 }

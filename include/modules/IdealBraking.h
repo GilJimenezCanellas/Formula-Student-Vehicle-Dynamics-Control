@@ -1,16 +1,9 @@
 #ifndef IDEAL_BRAKING_H
 #define IDEAL_BRAKING_H
 
-#include <algorithm>
-#include <cmath>
+#include "ros/ros.h"
 
-#include "../TorqueVectoring.h"
-
-using namespace ros;
-using std::max;
-using std::min;
-using std::pow;
-using std::sqrt;
+class TorqueVectoring;
 
 class IdealBraking
 {

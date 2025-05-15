@@ -1,10 +1,8 @@
 #ifndef SUBSCRIBERS_H
 #define SUBSCRIBERS_H
-#include <algorithm>
-#include <cmath>
-#include <vector>
 
-#include "../TorqueVectoring.h"
+#include "ros/ros.h"
+
 #include "as_msgs/CarCommands.h"
 #include "ctrl_msgs/Estimation.h"
 #include "ctrl_msgs/ModeParameters.h"
@@ -13,17 +11,13 @@
 #include "ctrl_msgs/TorqueVectoring.h"
 #include "el_msgs/BatteryStatus.h"
 #include "el_msgs/GeneralSensor.h"
-#include "ros/ros.h"
 #include "sensor_msgs/Imu.h"
 #include "shrd_msgs/CarMode.h"
 #include "shrd_msgs/MotorOutput.h"
 #include "shrd_msgs/Pressures.h"
 #include "el_msgs/Enable.h"
 
-using std::fabs;
-using std::max;
-using std::min;
-using namespace ros;
+class TorqueVectoring;
 
 class Subscribers
 {
@@ -69,6 +63,12 @@ private:
     ros::Subscriber R2D_subscriber;
 
     double brake_min, brake_max, throttle_min, throttle_max;
+
+    static inline void markArrival(bool &flag)
+    {
+        if (!flag)
+            flag = true;
+    }
 };
 
 #endif
