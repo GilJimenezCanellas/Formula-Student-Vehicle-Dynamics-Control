@@ -29,7 +29,7 @@ bit0: Traction Control FL active
 bit1: Traction Control FR active
 bit2: Traction Control RL active
 bit3: Traction Control RR active
-bit4: Power Control or Intensity Control while braking
+bit4: Power Control while motoring or Intensity Control while braking
 bit5: Field Weakening FL active
 bit6: Field Weakening FR active
 bit7: Field Weakening RL active

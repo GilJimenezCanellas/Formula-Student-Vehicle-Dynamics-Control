@@ -51,7 +51,7 @@ void Subscribers::asCommCallback(const as_msgs::CarCommands::ConstPtr &msg)
 {
     if (ctrl->dv)
     {
-        ctrl->throttle = std::max(std::min((double)msg->motor, 1.0), 0.0);
+        ctrl->throttle = std::clamp((double)msg->motor, 0.0, 1.0);
         markArrival(ctrl->as_commands_arrived);
     }
 }
@@ -119,46 +119,36 @@ void Subscribers::tvCallback(const ctrl_msgs::TorqueVectoring::ConstPtr &msg)
 
 void Subscribers::flmotorCallback(const shrd_msgs::MotorOutput::ConstPtr &msg)
 {
-    ctrl->Trq_m_actual[0] = msg->actualTorque;
-    ctrl->Vel_m_actual[0] = msg->actualVelocity;
-    ctrl->Trq_m_enable[0] = msg->torqueEnable;
-    ctrl->Temp_m_actual[0] = msg->motorTemperature;
-    ctrl->Temp_inv_actual[0] = msg->inverterTemperature;
-    ctrl->FW_active[0] = msg->FWActive;
+    motorsCallback(msg, 0);
     markArrival(ctrl->fl_arrived);
 }
 
 void Subscribers::frmotorCallback(const shrd_msgs::MotorOutput::ConstPtr &msg)
 {
-    ctrl->Trq_m_actual[1] = msg->actualTorque;
-    ctrl->Vel_m_actual[1] = msg->actualVelocity;
-    ctrl->Trq_m_enable[1] = msg->torqueEnable;
-    ctrl->Temp_m_actual[1] = msg->motorTemperature;
-    ctrl->Temp_inv_actual[1] = msg->inverterTemperature;
-    ctrl->FW_active[1] = msg->FWActive;
+    motorsCallback(msg, 1);
     markArrival(ctrl->fr_arrived);
 }
 
 void Subscribers::rlmotorCallback(const shrd_msgs::MotorOutput::ConstPtr &msg)
 {
-    ctrl->Trq_m_actual[2] = msg->actualTorque;
-    ctrl->Vel_m_actual[2] = msg->actualVelocity;
-    ctrl->Trq_m_enable[2] = msg->torqueEnable;
-    ctrl->Temp_m_actual[2] = msg->motorTemperature;
-    ctrl->Temp_inv_actual[2] = msg->inverterTemperature;
-    ctrl->FW_active[2] = msg->FWActive;
+    motorsCallback(msg, 2);
     markArrival(ctrl->rl_arrived);
 }
 
 void Subscribers::rrmotorCallback(const shrd_msgs::MotorOutput::ConstPtr &msg)
 {
-    ctrl->Trq_m_actual[3] = msg->actualTorque;
-    ctrl->Vel_m_actual[3] = msg->actualVelocity;
-    ctrl->Trq_m_enable[3] = msg->torqueEnable;
-    ctrl->Temp_m_actual[3] = msg->motorTemperature;
-    ctrl->Temp_inv_actual[3] = msg->inverterTemperature;
-    ctrl->FW_active[3] = msg->FWActive;
+    motorsCallback(msg, 3);
     markArrival(ctrl->rr_arrived);
+}
+
+void Subscribers::motorsCallback(const shrd_msgs::MotorOutput::ConstPtr &msg, const int n_motor)
+{
+    ctrl->Trq_m_actual[n_motor] = msg->actualTorque;
+    ctrl->Vel_m_actual[n_motor] = msg->actualVelocity;
+    ctrl->Trq_m_enable[n_motor] = msg->torqueEnable;
+    ctrl->Temp_m_actual[n_motor] = msg->motorTemperature;
+    ctrl->Temp_inv_actual[n_motor] = msg->inverterTemperature;
+    ctrl->FW_active[n_motor] = msg->FWActive;
 }
 
 void Subscribers::batteryStatusCallback(const el_msgs::BatteryStatus::ConstPtr &msg)

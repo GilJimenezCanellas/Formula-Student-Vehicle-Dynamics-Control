@@ -44,6 +44,7 @@ public:
     void frmotorCallback(const shrd_msgs::MotorOutput::ConstPtr &msg);
     void rlmotorCallback(const shrd_msgs::MotorOutput::ConstPtr &msg);
     void rrmotorCallback(const shrd_msgs::MotorOutput::ConstPtr &msg);
+    void motorsCallback(const shrd_msgs::MotorOutput::ConstPtr& msg, int n_motor);
 
     // Inverters protection
     void ixtFrontCallback(const shrd_msgs::IxT::ConstPtr &msg);
