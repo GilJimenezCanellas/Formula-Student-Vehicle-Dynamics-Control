@@ -134,8 +134,8 @@ void TorqueVectoring::modeCallback(const ctrl_msgs::ModeParameters::ConstPtr &ms
     Trq_m_max_regen = msg->desiredMaximumRegenTorque / (n_motors * i); // Motor Regen Torque max (Nm)
     if (!callbacks_arrived)
     {
-        bool common_callbacks = kin_arrived && dyn_arrived && imu_arrived && steering_arrived && battery_arrived;
-        bool pressure_callback = pressures_arrived && ev && ideal_curve;
+        bool common_callbacks = kin_arrived && dyn_arrived && steering_arrived && battery_arrived; // && imu_arrived; // TODO
+        bool pressure_callback = (!(ev && ideal_curve)) || pressures_arrived; // only if we want to brake with ideal curve in ev
         if (ev)
             callbacks_arrived = common_callbacks && throttle_arrived && brake_arrived && pressure_callback;
         else
