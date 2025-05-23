@@ -15,9 +15,7 @@
 // General includes
 #include <algorithm>
 #include <cmath>
-#include <vector>
-
-using namespace std;
+#include <array>
 
 class PowerControl
 {
@@ -52,7 +50,7 @@ public:
     double Trq_m_max, max_power;
 
     // Arrays
-    vector<double> Fz_w_actual, Trq_m_ref, Trq_tv, Trq_master;
+    std::array<double, 4> Fz_w_actual, Trq_m_ref, Trq_tv, Trq_master;
 
     // Callbacks
     void modeCallback(const ctrl_msgs::ModeParameters::ConstPtr &msg);

@@ -45,11 +45,6 @@ void PowerControl::setup(ros::NodeHandle *nh)
 
     calculationTimer = nh->createTimer(ros::Duration(ts), &PowerControl::calculationTimerCallback, this);
     calculationTimer.stop();
-
-    Fz_w_actual.resize(4);
-    Trq_m_ref.resize(4);
-    Trq_tv.resize(4);
-    Trq_master.resize(4);
 }
 
 void PowerControl::calculationTimerCallback(const ros::TimerEvent &event)
@@ -97,7 +92,7 @@ void PowerControl::dynamicCallback(const ctrl_msgs::Estimation::ConstPtr &msg)
 
 void PowerControl::batteryStatusCallback(const el_msgs::BatteryStatus::ConstPtr &msg)
 {
-    P_bat = msg->Vbat * (msg->Current / 1000.0); // from mA to A
+    P_bat = msg->Vbat * msg->Current;
     if (!battery_arrived)
         battery_arrived = true;
 }
@@ -108,7 +103,7 @@ void PowerControl::tvCallback(const ctrl_msgs::TorqueVectoring::ConstPtr &msg)
     Trq_tv[1] = msg->frontRightTorque;
     Trq_tv[2] = msg->rearLeftTorque;
     Trq_tv[3] = msg->rearRightTorque;
-    command = msg->exitflag;
+    command = msg->command;
     Trq_total_tv = Trq_tv[0] + Trq_tv[1] + Trq_tv[2] + Trq_tv[3];
     if (!tv_arrived)
         tv_arrived = true;
@@ -127,7 +122,7 @@ void PowerControl::enableControl()
 {
     if (P_bat / power_target > 0.8 && command > 0.0 && !enable_control)
         enable_control = true;
-    else if (/*P_bat / power_target <= 0.7*/ command < 0.0 && enable_control)
+    else if (P_bat / power_target <= 0.5 /*command < 0.0*/ && enable_control)
         enable_control = false;
 }
 
@@ -150,7 +145,7 @@ void PowerControl::powerControl()
     error = power_target - P_bat;
     integral += (error + kw * anti_windup) * ki * ts;
     Trq_total = kp * error + integral;
-    Trq_m_total_sat = min(0.0, max(-Trq_m_max * n_motors, Trq_total));
+    Trq_m_total_sat = std::min(0.0, std::max(-Trq_m_max * n_motors, Trq_total));
     anti_windup = Trq_total_master - Trq_total_tv - Trq_total;
 }
 
