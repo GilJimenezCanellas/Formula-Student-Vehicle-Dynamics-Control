@@ -113,7 +113,7 @@ void PowerControl::enableControl()
 {
     if (P_bat / power_target > 0.8 && command > 0.0 && !enable_control)
         enable_control = true;
-    else if (P_bat / power_target <= 0.5 /*command < 0.0*/ && enable_control)
+    else if (/*P_bat / power_target <= 0.5*/ command < 0.0 && enable_control)
         enable_control = false;
 }
 
