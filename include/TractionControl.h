@@ -1,5 +1,5 @@
-#ifndef TORQUE_VECTORING_H
-#define TORQUE_VECTORING_H
+#ifndef TRACTION_CONTROL_H
+#define TRACTION_CONTROL_H
 #include "ros/ros.h"
 
 // Messages
@@ -14,9 +14,7 @@
 // General includes
 #include <algorithm>
 #include <cmath>
-#include <vector>
-
-using namespace std;
+#include <array>
 
 class TractionControl
 {
@@ -41,8 +39,9 @@ public:
     ros::Timer calculationTimer;
 
     // Flags
-    bool tc_enable_mode, trq_enable, vel_enable, awd, first_time, enable_control;
-    bool callbacks_arrived, kin_arrived, dyn_arrived, fl_arrived, fr_arrived, rl_arrived, rr_arrived, pc_arrived;
+    bool tc_enable_mode, trq_enable, vel_enable, awd, first_time = true, enable_control = false;
+    bool callbacks_arrived = false, kin_arrived = false, dyn_arrived = false, fl_arrived = false, 
+         fr_arrived = false, rl_arrived = false, rr_arrived = false, pc_arrived = false;
 
     // Parameters
     double freq, i, r, Vp, Tn, kp, ki, kw, ts, SR_Des, SR_factor, lowest_margin, Ffwd_scale, B, C, D;
@@ -55,7 +54,7 @@ public:
     double Vel_m_max, Trq_v_max, Trq_m_max, Trq_v_max_regen, Trq_w_max_regen, Trq_m_max_regen, command;
 
     // Arrays
-    vector<double> Fz_w_actual, Vel_m_ref, Trq_m_ref, SR_w_ref, SA_w_actual, SR_w_actual, Vx_w_actual, error,
+    std::array<double, 4> Fz_w_actual, Vel_m_ref, Trq_m_ref, SR_w_ref, SA_w_actual, SR_w_actual, Vx_w_actual, error,
         integral, anti_windup, Vel_m_actual, Trq_pc, Trq_master;
 
     // Callbacks

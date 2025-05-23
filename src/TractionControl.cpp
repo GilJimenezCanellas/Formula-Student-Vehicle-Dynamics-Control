@@ -41,16 +41,6 @@ void TractionControl::setup(ros::NodeHandle *nh)
     TractionControl_Pub = nh->advertise<ctrl_msgs::TractionControl>("/CTRL/TractionControl", 10, true);
 
     ts = 1 / freq; // sample time
-    first_time = true;
-    callbacks_arrived = false;
-    kin_arrived = false;
-    dyn_arrived = false;
-    fl_arrived = false;
-    fr_arrived = false;
-    rl_arrived = false;
-    rr_arrived = false;
-    pc_arrived = false;
-    enable_control = false;
 
     calculationTimer = nh->createTimer(ros::Duration(ts), &TractionControl::calculationTimerCallback, this);
     calculationTimer.stop();
@@ -59,20 +49,6 @@ void TractionControl::setup(ros::NodeHandle *nh)
     kp = Vp;
     ki = Vp / Tn;
     kw = 1 / kp;
-
-    Fz_w_actual.resize(4);
-    Vel_m_ref.resize(4);
-    Trq_m_ref.resize(4);
-    SR_w_ref.resize(4);
-    Vx_w_actual.resize(4);
-    SA_w_actual.resize(4);
-    SR_w_actual.resize(4);
-    Vel_m_actual.resize(4);
-    error.resize(4);
-    integral.resize(4);
-    anti_windup.resize(4);
-    Trq_pc.resize(4);
-    Trq_master.resize(4);
 }
 
 void TractionControl::calculationTimerCallback(const ros::TimerEvent &event)
@@ -217,8 +193,8 @@ void TractionControl::calculateVelLimit()
 {
     if (tc_enable_mode && vel_enable)
     {
-        double Vel_linear_to_motor_offset = max(Vx_w_actual[wheel], lowest_margin) * i / r;
-        Vel_m_ref[wheel] = min(Vel_linear_to_motor_offset / (1 - SR_w_ref[wheel]), Vel_m_max);
+        double Vel_linear_to_motor_offset = std::max(Vx_w_actual[wheel], lowest_margin) * i / r;
+        Vel_m_ref[wheel] = std::min(Vel_linear_to_motor_offset / (1 - SR_w_ref[wheel]), Vel_m_max);
     }
     else
         Vel_m_ref[wheel] = Vel_m_max;
@@ -244,14 +220,14 @@ void TractionControl::torqueControl()
     error[wheel] = Vel_m_ref[wheel] - Vel_m_actual[wheel];
     integral[wheel] += (error[wheel] + kw * anti_windup[wheel]) * ki * ts;
     Trq_fb = kp * error[wheel] + integral[wheel];
-    Trq_fb_sat = min(0.0, max(-(Trq_m_max + Trq_m_max_regen), Trq_fb));
+    Trq_fb_sat = std::min(0.0, std::max(-(Trq_m_max + Trq_m_max_regen), Trq_fb));
     anti_windup[wheel] = Trq_master[wheel] - Trq_pc[wheel] - Trq_fb;
 }
 
 void TractionControl::torqueFeedForward()
 {
     double Fx = D * Fz_w_actual[wheel] * sin(C * atan(B * SR_w_ref[wheel])); // o lut(Fz, desSR, SA)
-    Trq_ff = max(0.0, min(Ffwd_scale * Fx * r / i, Trq_m_max));
+    Trq_ff = std::max(0.0, std::min(Ffwd_scale * Fx * r / i, Trq_m_max));
 }
 
 void TractionControl::publish()
