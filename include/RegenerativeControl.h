@@ -38,8 +38,8 @@ public:
     ros::Timer calculationTimer;
 
     // Flags
-    bool regen_enable, intensity_control, awd, first_time, enable_control, distribute_power;
-    bool callbacks_arrived, dyn_arrived, battery_arrived, tv_arrived;
+    bool regen_enable, intensity_control, awd, first_time = true, enable_control = false, distribute_power;
+    bool callbacks_arrived = false, dyn_arrived = false, battery_arrived = false, tv_arrived = false;
 
     // Parameters
     double freq, ts, i_max, i_nominal, factor_low, factor_high, vp, tn, kp, ki, kw, i, first_ramp_time, second_ramp_time;

@@ -32,12 +32,6 @@ void RegenerativeControl::setup(ros::NodeHandle *nh)
     RegenerativeControl_Pub = nh->advertise<ctrl_msgs::RegenerativeBrake>("/CTRL/RegenerativeBrake", 10, true);
 
     ts = 1 / freq; // sample time
-    first_time = true;
-    callbacks_arrived = false;
-    dyn_arrived = false;
-    battery_arrived = false;
-    tv_arrived = false;
-    enable_control = false;
     kp = vp;
     ki = vp / tn;
     kw = 1 / kp;
