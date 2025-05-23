@@ -27,15 +27,6 @@ void PowerControl::setup(ros::NodeHandle *nh)
     PowerControl_Pub = nh->advertise<ctrl_msgs::PowerControl>("/CTRL/PowerControl", 10, true);
 
     ts = 1 / freq; // sample time
-    first_time = true;
-    callbacks_arrived = false;
-    dyn_arrived = false;
-    battery_arrived = false;
-    tv_arrived = false;
-
-    error = 0.0;
-    integral = 0.0;
-    anti_windup = 0.0;
     kp = vp;
     ki = vp / tn;
     kw = 1 / kp;

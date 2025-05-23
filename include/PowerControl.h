@@ -35,16 +35,17 @@ public:
     ros::Timer calculationTimer;
 
     // Flags
-    bool enable_mode, enable_control, awd, first_time, distribute_power;
-    bool callbacks_arrived, dyn_arrived, battery_arrived, tv_arrived;
+    bool enable_mode, enable_control, awd, first_time = true, distribute_power;
+    bool callbacks_arrived = false, dyn_arrived = false, battery_arrived = false, tv_arrived = false;
 
     // Parameters
     double freq, ts, vp, tn, kp, ki, kw, factor_low, factor_high, ramp_time, start_ramp;
     int n_motors;
 
     // Variables
-    double P_bat, Fz_total, Fz_r, Fz_f, error, integral, anti_windup, Trq_total, Trq_m_total_sat,
-           power_target, timer_power_target, Trq_total_tv, Trq_total_master = 0.0, command;
+    double P_bat, Fz_total, Fz_r, Fz_f, error = 0.0, integral = 0.0, anti_windup = 0.0, Trq_total, 
+           Trq_m_total_sat, power_target, timer_power_target, Trq_total_tv, Trq_total_master = 0.0, 
+           command;
 
     // Limitations
     double Trq_m_max, max_power;
