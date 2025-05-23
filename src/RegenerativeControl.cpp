@@ -47,11 +47,6 @@ void RegenerativeControl::setup(ros::NodeHandle *nh)
 
     calculationTimer = nh->createTimer(ros::Duration(ts), &RegenerativeControl::calculationTimerCallback, this);
     calculationTimer.stop();
-
-    Fz_w_actual.resize(4);
-    Trq_m_ref_regen.resize(4);
-    Trq_tv.resize(4);
-    Trq_master.resize(4);
 }
 
 void RegenerativeControl::calculationTimerCallback(const ros::TimerEvent &event)
@@ -102,7 +97,7 @@ void RegenerativeControl::dynamicCallback(const ctrl_msgs::Estimation::ConstPtr 
 void RegenerativeControl::batteryStatusCallback(const el_msgs::BatteryStatus::ConstPtr &msg)
 {
     V_bat = msg->Vbat;
-    I_bat = msg->Current / 1000.0; // from mA to A
+    I_bat = msg->Current;
     P_bat = V_bat * I_bat;
     if (!battery_arrived)
         battery_arrived = true;
@@ -162,7 +157,7 @@ void RegenerativeControl::intensityControl()
     error = -intensity_target - I_bat;
     integral += (error + kw * anti_windup) * ki * ts;
     Trq_total = kp * error + integral;
-    Trq_m_total_sat = max(0.0, min(Trq_m_max_regen * n_motors, Trq_total));
+    Trq_m_total_sat = std::max(0.0, std::min(Trq_m_max_regen * n_motors, Trq_total));
     anti_windup = Trq_total - Trq_m_total_sat; //(Trq_total_master - Trq_total_tv);
 }
 

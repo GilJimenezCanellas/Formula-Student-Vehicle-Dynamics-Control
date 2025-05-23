@@ -18,9 +18,7 @@
 // General includes
 #include <algorithm>
 #include <cmath>
-#include <vector>
-
-using namespace std;
+#include <array>
 
 class RegenerativeControl
 {
@@ -55,7 +53,7 @@ public:
     double Trq_v_max_regen, Trq_w_max_regen, Trq_m_max_regen, Fx_v_max_regen;
 
     // Arrays
-    vector<double> Fz_w_actual, Trq_m_ref_regen, Trq_tv, Trq_master;
+    std::array<double, 4> Fz_w_actual, Trq_m_ref_regen, Trq_tv, Trq_master;
 
     // Callbacks
     void modeCallback(const ctrl_msgs::ModeParameters::ConstPtr &msg);
