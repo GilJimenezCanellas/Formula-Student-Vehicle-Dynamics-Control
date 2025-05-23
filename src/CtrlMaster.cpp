@@ -10,7 +10,7 @@ namespace
     static const uint32_t ixt_pm_flags[4] = {IXT_PM_FL, IXT_PM_FR, IXT_PM_RL, IXT_PM_RR};
     static const uint32_t fw_flags[4] = {FW_FL_ACTIVE, FW_FR_ACTIVE, FW_RL_ACTIVE, FW_RR_ACTIVE};
     constexpr float TC_HYST_ON = 0.0f;
-    constexpr float TC_HYST_OFF = -10.0f;
+    constexpr float TC_HYST_OFF = -50.0f;  // 50 rad/s ~= 500 rpm
 }
 
 CtrlMaster::CtrlMaster() {}
@@ -254,8 +254,8 @@ void CtrlMaster::checkAngularVelocity()
         else
             velocity_enable = 0.0;
 
-        double min_vel_r = std::min(Vel_m_actual[0], Vel_m_actual[1]);
-        double min_vel_f = std::min(Vel_m_actual[2], Vel_m_actual[3]);
+        double min_vel_f = std::min(Vel_m_actual[0], Vel_m_actual[1]);
+        double min_vel_r = std::min(Vel_m_actual[2], Vel_m_actual[3]);
         double vel_factor_r, vel_factor_f;
 
         if (min_vel_r < vel_safety_1)
@@ -313,7 +313,7 @@ void CtrlMaster::statusLimitation()
 
         if (!was_active && diff > TC_HYST_ON)
             prev_status_lim_tc |= TC_MASKS[wheel];
-        else if (was_active && diff < TC_HYST_OFF) // 10 rad/s ~= 100 rpm
+        else if (was_active && diff < TC_HYST_OFF)
             prev_status_lim_tc &= ~TC_MASKS[wheel];
 
         if (prev_status_lim_tc & TC_MASKS[wheel])
