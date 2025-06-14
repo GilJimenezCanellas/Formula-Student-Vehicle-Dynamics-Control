@@ -95,7 +95,7 @@ void TorqueVectoring::calculationTimerCallback(const ros::TimerEvent &event)
     forceRef();
     calculateYawRateRef();
     yawRateControl();
-    if (command >= 0.0)
+    if (command > 0.0)
     {
         if (enable_tv)
             allocateTorque();
@@ -190,8 +190,8 @@ void TorqueVectoring::calculateMaxTorques()
     for (size_t wheel = 4 - n_motors; wheel < 4; ++wheel)
     {
         // In case of having lateral force estimation, we can use it to find torque limits as well
-        Trq_w_limit[wheel] = std::min(Trq_m_curve->compute(Vel_m_actual[wheel]), Trq_m_max) * i;
-        Trq_w_limit_regen[wheel] = -std::min(Trq_m_curve->compute(Vel_m_actual[wheel]), Trq_m_max_regen) * i;
+        Trq_w_limit[wheel] = Trq_m_max * i; //std::min(Trq_m_curve->compute(Vel_m_actual[wheel]), Trq_m_max) * i;
+        Trq_w_limit_regen[wheel] = -Trq_m_max_regen * i; //-std::min(Trq_m_curve->compute(Vel_m_actual[wheel]), Trq_m_max_regen) * i;
     }
 
     // Max vehicle force
@@ -199,16 +199,18 @@ void TorqueVectoring::calculateMaxTorques()
     Fx_v_min = 1 / r * cos(steering) * (Trq_w_limit_regen[0] + Trq_w_limit_regen[1]) + Trq_w_limit_regen[2] +
                Trq_w_limit_regen[3];
 
-    // Calculate Mz limits
-    Mz_max = 1 / r *
-             (Trq_w_limit_regen[0] * (-cos(steering) * tf / 2 + sin(steering) * lf) +
-              Trq_w_limit[1] * (sin(steering) * lf - cos(steering) * tf / 2) - Trq_w_limit_regen[2] * tr / 2 +
-              Trq_w_limit[3] * tr / 2);
+    // Calculate Mz limits 
+    Mz_max = 500;
+    // Mz_max = 1 / r *
+    //          (Trq_w_limit_regen[0] * (-cos(steering) * tf / 2 + sin(steering) * lf) +
+    //           Trq_w_limit[1] * (sin(steering) * lf - cos(steering) * tf / 2) - Trq_w_limit_regen[2] * tr / 2 +
+    //           Trq_w_limit[3] * tr / 2);
 
-    Mz_min = 1 / r *
-             (Trq_w_limit[0] * (-cos(steering) * tf / 2 + sin(steering) * lf) +
-              Trq_w_limit_regen[1] * (sin(steering) * lf - cos(steering) * tf / 2) - Trq_w_limit[2] * tr / 2 +
-              Trq_w_limit_regen[3] * tr / 2);
+    Mz_min = -500;
+    // Mz_min = 1 / r *
+    //          (Trq_w_limit[0] * (-cos(steering) * tf / 2 + sin(steering) * lf) +
+    //           Trq_w_limit_regen[1] * (sin(steering) * lf - cos(steering) * tf / 2) - Trq_w_limit[2] * tr / 2 +
+    //           Trq_w_limit_regen[3] * tr / 2);
 }
 
 void TorqueVectoring::forceRef()
@@ -266,18 +268,18 @@ void TorqueVectoring::yawRateControl()
         active_control = true;
 
     // Reset the integral and anti-windup while running
-    if (timer_reset > 0.1 && !reset)
+    if (timer_reset > 0.05 && !reset)
     {
         integral = 0.0;
         anti_windup_mz = 0.0;
         timer_reset = 0.0;
         reset = true;
     }
-    else if (std::fabs(steering) <= 0.05 && !reset)
+    else if (std::fabs(steering) <= 0.1 && !reset)
         timer_reset += ts;
-    else if (std::fabs(steering) > 0.08 && timer_reset != 0.0)
+    else if (std::fabs(steering) > 0.12 && timer_reset != 0.0)
         timer_reset = 0.0;
-    else if (std::fabs(steering) > 0.08 && reset)
+    else if (std::fabs(steering) > 0.12 && reset)
         reset = false;
 
     // Perform the control loop
@@ -418,8 +420,8 @@ void TorqueVectoring::rawTorque()
     {
         double Trq_rear = Trq_m_max * command;
         double Trq_front;
-        if (balance_front_rear && carmode != 9)
-            Trq_front = std::min(Trq_rear * Fz_front / Fz_rear, Trq_m_max);
+        if (balance_front_rear && carmode != 9 && vx < 3.0)
+            Trq_front = 1.4 * std::min(Trq_rear * Fz_front / Fz_rear, Trq_m_max);
         else
             Trq_front = Trq_m_max * command;
         Trq_m_ref[0] = Trq_m_ref[1] = Trq_front; // Front
