@@ -167,7 +167,9 @@ void CtrlMaster::safetyLimitations()
     checkVmax();
     checkAngularVelocity();
 
-    double general_factors = plausability * temp_factor_bat * Vmax_factor;
+    double general_factors = temp_factor_bat * Vmax_factor;
+    if (command > 0) 
+        general_factors *= plausability;
 
     Trq_m_ref[0] *= temp_factor_mot[0] * temp_factor_inverter[0] * ixt_factor[0] * vel_factor[0] * general_factors;
     Trq_m_ref[1] *= temp_factor_mot[1] * temp_factor_inverter[1] * ixt_factor[1] * vel_factor[0] * general_factors;
