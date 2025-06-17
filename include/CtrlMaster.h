@@ -37,7 +37,7 @@ bit8: Field Weakening RR active
 bit9: Plausability
 bit10: Front angular velocities in regenerative braking
 bit11: Rear angular velocities in regenerative braking
-bit12: Vmax in regenerative braking
+bit12: SoC in regenerative braking
 bit13: Temperature Battery
 bit14: Temperature Motor FL
 bit15: Temperature Motor FR
@@ -66,7 +66,7 @@ enum StatusLimitations
     PLAUSABILITY = 1 << 9,
     ANGULAR_VEL_FRONT_REGEN = 1 << 10,
     ANGULAR_VEL_REAR_REGEN = 1 << 11,
-    VMAX_REGEN = 1 << 12,
+    SOC_REGEN = 1 << 12,
     TEMP_BATTERY = 1 << 13,
     TEMP_MOTOR_FL = 1 << 14,
     TEMP_MOTOR_FR = 1 << 15,
@@ -108,17 +108,17 @@ public:
          enable_start = false, simu_on = false;
     bool callbacks_arrived = false, rb_arrived = false, pc_arrived = false, tc_arrived = false, tv_arrived = false,
          fl_arrived = false, fr_arrived = false, rl_arrived = false, rr_arrived = false, throttle_arrived = false,
-         as_commands_arrived = false, brake_arrived = false, battery_arrived = false;
+         as_commands_arrived = false, brake_arrived = false, battery_arrived = false, soc_arrived = false;
 
     // Parameters
     double freq, i, r, ts, enable_cat, safety_gas, safety_brake;
     double vel_safety_1 = 100.0 * M_PI / 30, vel_safety_2 = 500.0 * M_PI / 30, vel_safety_3 = 1000.0 * M_PI / 30,
            temp_inv_warning, temp_inv_limit, temp_m_warning, temp_m_limit, ixt_warning, ixt_limit, temp_bat_warning,
-           temp_bat_limit, Vmax_warning, Vmax_limit;
+           temp_bat_limit, SoC_warning, SoC_limit;
     int n_motors;
 
     // Variables
-    double throttle, command, plausability = 1, temp_factor_bat, T_bat, Vmax, brake, Vmax_factor;
+    double throttle, command, plausability = 1, temp_factor_bat, T_bat, SoC, brake, SoC_factor;
     uint32_t status_lim, last_status_lim = 0, prev_status_lim_tc = 0;
 
     // Limitations
@@ -145,7 +145,7 @@ public:
     void checkTemperaturesMotors();
     void checkTemperaturesInverters();
     void checkIxt();
-    void checkVmax();
+    void checkSoC();
     void checkAngularVelocity();
     void publish();
 
@@ -157,6 +157,38 @@ public:
 
         double factor = (limit - value) / (limit - warning);
         return std::clamp(factor, 0.0, 1.0);
+    }
+
+    inline void printMissingCallbacks() const
+    {
+        std::stringstream ss;
+        ss << "CTRL MASTER waiting for the following callbacks: ";
+        bool any_missing = false;
+
+        if (!tc_arrived)        { ss << "TC, "; any_missing = true; }
+        if (!rb_arrived)        { ss << "RB, "; any_missing = true; }
+        if (!pc_arrived)        { ss << "PC, "; any_missing = true; }
+        if (!tv_arrived)        { ss << "TV, "; any_missing = true; }
+        if (!battery_arrived)   { ss << "Battery, "; any_missing = true; }
+        if (!soc_arrived)       { ss << "SoC, "; any_missing = true; }
+
+        if (ev) {
+            if (!throttle_arrived) { ss << "Throttle, "; any_missing = true; }
+            if (!brake_arrived)    { ss << "Brake, "; any_missing = true; }
+        } else {
+            if (!as_commands_arrived) { ss << "AS_Commands, "; any_missing = true; }
+        }
+
+        if (!rl_arrived)       { ss << "RL, "; any_missing = true; }
+        if (!rr_arrived)       { ss << "RR, "; any_missing = true; }
+
+        if (awd) {
+            if (!fl_arrived)   { ss << "FL, "; any_missing = true; }
+            if (!fr_arrived)   { ss << "FR, "; any_missing = true; }
+        }
+
+        if (any_missing)
+            ROS_WARN_STREAM(ss.str());
     }
 };
 #endif

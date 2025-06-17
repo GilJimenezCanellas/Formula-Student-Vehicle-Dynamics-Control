@@ -25,7 +25,7 @@ void CtrlMaster::setup(ros::NodeHandle *nh)
     nh->param<double>("/CTRL/vhcl/i", i, 9.05);
     nh->param<double>("/CTRL/vhcl/WheelRadius", r, 0.2032);
     nh->param<double>("/CTRL/safety/Gas", safety_gas, 0.1);
-    nh->param<double>("/CTRL/safety/Brake", safety_brake, 0.35);
+    nh->param<double>("/CTRL/safety/Brake", safety_brake, 20.0);
     nh->param<double>("/CTRL/safety/TempBatWarning", temp_bat_warning, 55.0);
     nh->param<double>("/CTRL/safety/TempBatLimit", temp_bat_limit, 60.0);
     nh->param<double>("/CTRL/safety/TempInverterWarning", temp_inv_warning, 105.0);
@@ -34,8 +34,8 @@ void CtrlMaster::setup(ros::NodeHandle *nh)
     nh->param<double>("/CTRL/safety/TempMotorLimit", temp_m_limit, 130.0);
     nh->param<double>("/CTRL/safety/IxtWarning", ixt_warning, 1.8);
     nh->param<double>("/CTRL/safety/IxtLimit", ixt_limit, 1.9);
-    nh->param<double>("/CTRL/safety/VmaxWarning", Vmax_warning, 3.95);
-    nh->param<double>("/CTRL/safety/VmaxLimit", Vmax_limit, 4.05);
+    nh->param<double>("/CTRL/safety/SoCWarning", SoC_warning, 90.0);
+    nh->param<double>("/CTRL/safety/SoCLimit", SoC_limit, 95.0);
 
     subs = std::make_unique<Subscribers>(this, *nh);
 
@@ -84,12 +84,14 @@ void CtrlMaster::modeCallback(const ctrl_msgs::ModeParameters::ConstPtr &msg)
     Trq_m_max_regen = msg->desiredMaximumRegenTorque / (n_motors * i); // Motor Regen Torque max (Nm)
     if (!callbacks_arrived)
     {
-        bool essential_callbacks = tc_arrived && rb_arrived && pc_arrived && tv_arrived && battery_arrived;
+        bool essential_callbacks = tc_arrived && rb_arrived && pc_arrived && tv_arrived && battery_arrived && soc_arrived;
         bool motor_callbacks = (!awd || (fl_arrived && fr_arrived)) && rl_arrived && rr_arrived;
         if (ev)
             callbacks_arrived = essential_callbacks && throttle_arrived && brake_arrived && motor_callbacks;
         else
             callbacks_arrived = essential_callbacks && as_commands_arrived && motor_callbacks;
+        if (!callbacks_arrived)
+            printMissingCallbacks();
     }
     if (first_time && callbacks_arrived)
     {
@@ -164,11 +166,11 @@ void CtrlMaster::safetyLimitations()
     checkTemperaturesMotors();
     checkTemperaturesInverters();
     checkIxt();
-    checkVmax();
+    checkSoC();
     checkAngularVelocity();
 
-    double general_factors = temp_factor_bat * Vmax_factor;
-    if (command > 0) 
+    double general_factors = temp_factor_bat * SoC_factor;
+    if (command > 0.0) 
         general_factors *= plausability;
 
     Trq_m_ref[0] *= temp_factor_mot[0] * temp_factor_inverter[0] * ixt_factor[0] * vel_factor[0] * general_factors;
@@ -193,19 +195,13 @@ void CtrlMaster::checkPlausability()
     msg.rearRightTorque = plausability;
     plausability_Pub.publish(msg);
 
-    if (plausability < 1.0)
+    if (plausability < 1.0 && command > 0.0)
         status_lim |= PLAUSABILITY;
 }
 
 void CtrlMaster::checkTemperaturesBat()
 {
-    // If we don't pass the datasheed modification by Melasta
-    // if (command < 0.0)
-    //     temp_factor_bat = (T_bat >= 45) ? 0.0 : (T_bat >= 40) ? (40 - T_bat) / 5 : 1.0;
-    // else
-    //     temp_factor_bat = (T_bat >= 60) ? 0.0 : (T_bat >= 55) ? (55 - T_bat) / 5 : 1.0;
-
-    // otherwise
+    // Datasheed certificat per Melasta (data)
     temp_factor_bat = computeSafetyFactor(T_bat, temp_bat_warning, temp_bat_limit);
 
     if (temp_factor_bat < 1.0)
@@ -246,7 +242,7 @@ void CtrlMaster::checkIxt()
 
 void CtrlMaster::checkAngularVelocity()
 {
-    if (command < 0)
+    if (command < 0.0)
     {
         // Activate regenerative braking if both axle motors exceed ~350 RPM
         double velocity_enable;
@@ -293,16 +289,15 @@ void CtrlMaster::checkAngularVelocity()
         status_lim |= ANGULAR_VEL_REAR_REGEN;
 }
 
-void CtrlMaster::checkVmax()
+void CtrlMaster::checkSoC()
 {
-    // More reliable to use max cell voltage than SoC
-    if (command < 0)
-        Vmax_factor = computeSafetyFactor(Vmax, Vmax_warning, Vmax_limit);
+    if (command < 0.0)
+        SoC_factor = computeSafetyFactor(SoC, SoC_warning, SoC_limit);
     else
-        Vmax_factor = 1.0;
+        SoC_factor = 1.0;
 
-    if (Vmax_factor < 1.0)
-        status_lim |= VMAX_REGEN;
+    if (SoC_factor < 1.0)
+        status_lim |= SOC_REGEN;
 }
 
 void CtrlMaster::statusLimitation()

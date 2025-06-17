@@ -20,6 +20,8 @@
 #include "shrd_msgs/MotorInput.h"
 #include "shrd_msgs/MotorOutput.h"
 #include "shrd_msgs/StatusLimitation.h"
+#include "shrd_msgs/StateOfCharge.h"
+#include "shrd_msgs/Pressures.h"
 
 class CtrlMaster;
 
@@ -31,7 +33,7 @@ public:
     // Driver or autonomous system inputs
     void throttleCallback(const el_msgs::GeneralSensor::ConstPtr &msg);
     void asCommCallback(const as_msgs::CarCommands::ConstPtr &msg);
-    void brakeCallback(const el_msgs::GeneralSensor::ConstPtr &msg);
+    void brakeCallback(const shrd_msgs::Pressures::ConstPtr &msg);
 
     // Controller inputs
     void tcCallback(const ctrl_msgs::TractionControl::ConstPtr &msg);
@@ -53,6 +55,9 @@ public:
     // Battery feedback
     void batteryStatusCallback(const el_msgs::BatteryStatus::ConstPtr &msg);
 
+    // Soc feedback
+    void socCallback(const shrd_msgs::StateOfCharge::ConstPtr &msg);
+
     // Ready to drive enable
     void R2DCallback(const el_msgs::Enable::ConstPtr &msg);
 
@@ -71,6 +76,7 @@ private:
     ros::Subscriber rlmotor_Sub;
     ros::Subscriber rrmotor_Sub;
     ros::Subscriber battery_Sub;
+    ros::Subscriber soc_Sub;
     ros::Subscriber ixt_front_Sub;
     ros::Subscriber ixt_rear_Sub;
     ros::Subscriber R2D_subscriber;

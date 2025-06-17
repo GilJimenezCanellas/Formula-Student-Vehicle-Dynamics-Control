@@ -7,7 +7,7 @@ Subscribers::Subscribers(CtrlMaster *ctrl_ref, ros::NodeHandle &nh) : ctrl(ctrl_
 {
     throttle_Sub =
         nh.subscribe<el_msgs::GeneralSensor>("/EL/Sensors/ThrottleEncoder", 10, &Subscribers::throttleCallback, this);
-    brake_Sub = nh.subscribe<el_msgs::GeneralSensor>("/EL/Sensors/BrakeEncoder", 10, &Subscribers::brakeCallback, this);
+    brake_Sub = nh.subscribe<shrd_msgs::Pressures>("/EL/Sensors/BrakeEncoder", 10, &Subscribers::brakeCallback, this);
     as_comm_Sub = nh.subscribe<as_msgs::CarCommands>("/AS/C/commands", 10, &Subscribers::asCommCallback, this);
     tc_Sub = nh.subscribe<ctrl_msgs::TractionControl>("/CTRL/TractionControl", 10, &Subscribers::tcCallback, this);
     rb_Sub = nh.subscribe<ctrl_msgs::RegenerativeBrake>("/CTRL/RegenerativeBrake", 10, &Subscribers::rbCallback, this);
@@ -23,12 +23,11 @@ Subscribers::Subscribers(CtrlMaster *ctrl_ref, ros::NodeHandle &nh) : ctrl(ctrl_
         nh.subscribe<shrd_msgs::MotorOutput>("/EL/Inverter/RearRightMotor", 10, &Subscribers::rrmotorCallback, this);
     battery_Sub = nh.subscribe<el_msgs::BatteryStatus>("/EL/Accumulator/AccumulatorStatus", 10,
                                                        &Subscribers::batteryStatusCallback, this);
+    soc_Sub = nh.subscribe<shrd_msgs::StateOfCharge>("/EL/Accumulator/SoC", 10, &Subscribers::socCallback, this);
     ixt_front_Sub = nh.subscribe<shrd_msgs::IxT>("/EL/InverterFront/IxTLoad", 10, &Subscribers::ixtFrontCallback, this);
     ixt_rear_Sub = nh.subscribe<shrd_msgs::IxT>("/EL/InverterRear/IxTLoad", 10, &Subscribers::ixtRearCallback, this);
     R2D_subscriber = nh.subscribe<el_msgs::Enable>("/EL/R2DControl/R2DComplete", 10, &Subscribers::R2DCallback, this);
 
-    nh.param<double>("/CTRL/safety/BrakeThMin", brake_min, 0.2);
-    nh.param<double>("/CTRL/safety/BrakeThMax", brake_max, 0.7);
     nh.param<double>("/CTRL/safety/ThrottleThMin", throttle_min, 0.1);
     nh.param<double>("/CTRL/safety/ThrottleThMax", throttle_max, 0.9);
 }
@@ -56,16 +55,25 @@ void Subscribers::asCommCallback(const as_msgs::CarCommands::ConstPtr &msg)
     }
 }
 
-void Subscribers::brakeCallback(const el_msgs::GeneralSensor::ConstPtr &msg)
+// void Subscribers::brakeCallback(const el_msgs::GeneralSensor::ConstPtr &msg)
+// {
+//     if (ctrl->ev)
+//     {
+//         // Remap from the sensor values (brake_min, brake_max), to be (0.0, 1.0)
+//         double brake_encoder = (double)msg->SensorValue / 100.0;
+//         if (brake_encoder > brake_min)
+//             ctrl->brake = std::min((brake_encoder - brake_min) / (brake_max - brake_min), 1.0);
+//         else
+//             ctrl->brake = 0.0;
+//         markArrival(ctrl->brake_arrived);
+//     }
+// }
+
+void Subscribers::brakeCallback(const shrd_msgs::Pressures::ConstPtr &msg)
 {
     if (ctrl->ev)
     {
-        // Remap from the sensor values (brake_min, brake_max), to be (0.0, 1.0)
-        double brake_encoder = (double)msg->SensorValue / 100.0;
-        if (brake_encoder > brake_min)
-            ctrl->brake = std::min((brake_encoder - brake_min) / (brake_max - brake_min), 1.0);
-        else
-            ctrl->brake = 0.0;
+        ctrl->brake = msg->BSEFront.SensorValue * 1e5;
         markArrival(ctrl->brake_arrived);
     }
 }
@@ -154,8 +162,13 @@ void Subscribers::motorsCallback(const shrd_msgs::MotorOutput::ConstPtr &msg, co
 void Subscribers::batteryStatusCallback(const el_msgs::BatteryStatus::ConstPtr &msg)
 {
     ctrl->T_bat = msg->Tmax;
-    ctrl->Vmax = msg->Vmax;
     markArrival(ctrl->battery_arrived);
+}
+
+void Subscribers::socCallback(const shrd_msgs::StateOfCharge::ConstPtr &msg)
+{
+    ctrl->SoC = msg->soc;
+    markArrival(ctrl->soc_arrived);
 }
 
 void Subscribers::ixtFrontCallback(const shrd_msgs::IxT::ConstPtr &msg)
