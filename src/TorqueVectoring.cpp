@@ -15,6 +15,7 @@ TorqueVectoring::TorqueVectoring()
         delete lut;
     for (auto &lut : Mz_ff_luts)
         delete lut;
+    delete Trq_m_curve;
 }
 
 void TorqueVectoring::setup(ros::NodeHandle *nh)
@@ -49,6 +50,7 @@ void TorqueVectoring::setup(ros::NodeHandle *nh)
     nh->param<double>("/CTRL/TV/QFx", q_fx, 3.0);
     nh->param<double>("/CTRL/TV/QMz", q_mz, 15.0);
     nh->param<double>("/CTRL/TV/RFz", r_fz, 7.66);
+    nh->param<double>("/CTRL/TC/FactorGrip", factor_grip, 1.4);
 
     subs = std::make_unique<Subscribers>(this, *nh);
     ideal_braking = std::make_unique<IdealBraking>(this, *nh);
@@ -95,7 +97,7 @@ void TorqueVectoring::calculationTimerCallback(const ros::TimerEvent &event)
     forceRef();
     calculateYawRateRef();
     yawRateControl();
-    if (command > 0.0)
+    if (command >= 0.0)
     {
         if (enable_tv)
             allocateTorque();
@@ -134,12 +136,14 @@ void TorqueVectoring::modeCallback(const ctrl_msgs::ModeParameters::ConstPtr &ms
     Trq_m_max_regen = msg->desiredMaximumRegenTorque / (n_motors * i); // Motor Regen Torque max (Nm)
     if (!callbacks_arrived)
     {
-        bool common_callbacks = kin_arrived && dyn_arrived && steering_arrived && battery_arrived; // && imu_arrived; // TODO
+        bool common_callbacks = kin_arrived && dyn_arrived && steering_arrived && battery_arrived && imu_arrived;
         bool pressure_callback = (!(ev && ideal_curve)) || pressures_arrived; // only if we want to brake with ideal curve in ev
         if (ev)
             callbacks_arrived = common_callbacks && throttle_arrived && brake_arrived && pressure_callback;
         else
             callbacks_arrived = common_callbacks && as_commands_arrived;
+        if (!callbacks_arrived)
+            printMissingCallbacks();
     }
     if (first_time && callbacks_arrived)
     {
@@ -190,27 +194,26 @@ void TorqueVectoring::calculateMaxTorques()
     for (size_t wheel = 4 - n_motors; wheel < 4; ++wheel)
     {
         // In case of having lateral force estimation, we can use it to find torque limits as well
-        Trq_w_limit[wheel] = Trq_m_max * i; //std::min(Trq_m_curve->compute(Vel_m_actual[wheel]), Trq_m_max) * i;
-        Trq_w_limit_regen[wheel] = -Trq_m_max_regen * i; //-std::min(Trq_m_curve->compute(Vel_m_actual[wheel]), Trq_m_max_regen) * i;
+        double Vel_m_sat = std::clamp(Vel_m_actual[wheel], 0.0, 1675.0);
+        Trq_w_limit[wheel] = std::min(Trq_m_curve->compute(Vel_m_sat), Trq_m_max) * i;
+        Trq_w_limit_regen[wheel] = -std::min(Trq_m_curve->compute(Vel_m_sat), Trq_m_max_regen) * i;
     }
 
     // Max vehicle force
-    Fx_v_max = 1 / r * cos(steering) * (Trq_w_limit[0] + Trq_w_limit[1]) + Trq_w_limit[2] + Trq_w_limit[3];
-    Fx_v_min = 1 / r * cos(steering) * (Trq_w_limit_regen[0] + Trq_w_limit_regen[1]) + Trq_w_limit_regen[2] +
-               Trq_w_limit_regen[3];
+    Fx_v_max = 1 / r * (cos(steering) * (Trq_w_limit[0] + Trq_w_limit[1]) + Trq_w_limit[2] + Trq_w_limit[3]);
+    Fx_v_min = 1 / r * (cos(steering) * (Trq_w_limit_regen[0] + Trq_w_limit_regen[1]) + Trq_w_limit_regen[2] +
+               Trq_w_limit_regen[3]);
 
     // Calculate Mz limits 
-    Mz_max = 500;
-    // Mz_max = 1 / r *
-    //          (Trq_w_limit_regen[0] * (-cos(steering) * tf / 2 + sin(steering) * lf) +
-    //           Trq_w_limit[1] * (sin(steering) * lf - cos(steering) * tf / 2) - Trq_w_limit_regen[2] * tr / 2 +
-    //           Trq_w_limit[3] * tr / 2);
+    Mz_max = 1 / r *
+             (Trq_w_limit_regen[0] * (-cos(steering) * tf / 2 + sin(steering) * lf) +
+              Trq_w_limit[1] * (sin(steering) * lf + cos(steering) * tf / 2) - Trq_w_limit_regen[2] * tr / 2 +
+              Trq_w_limit[3] * tr / 2);
 
-    Mz_min = -500;
-    // Mz_min = 1 / r *
-    //          (Trq_w_limit[0] * (-cos(steering) * tf / 2 + sin(steering) * lf) +
-    //           Trq_w_limit_regen[1] * (sin(steering) * lf - cos(steering) * tf / 2) - Trq_w_limit[2] * tr / 2 +
-    //           Trq_w_limit_regen[3] * tr / 2);
+    Mz_min = 1 / r *
+             (Trq_w_limit[0] * (-cos(steering) * tf / 2 + sin(steering) * lf) +
+              Trq_w_limit_regen[1] * (sin(steering) * lf + cos(steering) * tf / 2) - Trq_w_limit[2] * tr / 2 +
+              Trq_w_limit_regen[3] * tr / 2);
 }
 
 void TorqueVectoring::forceRef()
@@ -247,43 +250,13 @@ void TorqueVectoring::calculateYawRateRef()
     if (alpha_r == 0.0)
         yawrate_ref = new_yawrate_ref;
     else
-        yawrate_ref = yawrate_ref + alpha_r * (new_yawrate_ref - yawrate_ref);
+        yawrate_ref += alpha_r * (new_yawrate_ref - yawrate_ref);
 }
 
 void TorqueVectoring::yawRateControl()
 {
-    // Activate or deactivate the control
-    if (timer_active > 0.5 && active_control)
-    {
-        active_control = false;
-        integral = 0.0;
-        anti_windup_mz = 0.0;
-        timer_active = 0.0;
-    }
-    else if (vx < 2.0 && std::fabs(steering) <= 0.08 && active_control)
-        timer_active += ts;
-    else if (timer_active != 0.0 && (std::fabs(steering) > 0.1 || vx > 2.5))
-        timer_active = 0.0;
-    else if (vx > 4.0 && !active_control)
-        active_control = true;
-
-    // Reset the integral and anti-windup while running
-    if (timer_reset > 0.05 && !reset)
-    {
-        integral = 0.0;
-        anti_windup_mz = 0.0;
-        timer_reset = 0.0;
-        reset = true;
-    }
-    else if (std::fabs(steering) <= 0.1 && !reset)
-        timer_reset += ts;
-    else if (std::fabs(steering) > 0.12 && timer_reset != 0.0)
-        timer_reset = 0.0;
-    else if (std::fabs(steering) > 0.12 && reset)
-        reset = false;
-
     // Perform the control loop
-    if (active_control)
+    if (updateEnable())
     {
         error = yawrate_ref - yawrate_actual;
         integral += error * ki * ts; //(error + kw * anti_windup_mz) * ki * ts;
@@ -305,6 +278,64 @@ void TorqueVectoring::yawRateControl()
         Mz_ref = Mz_ff;
     else
         Mz_ref = 0.0;
+}
+
+bool TorqueVectoring::updateEnable()
+{
+    switch (enable_state)
+    {
+        case EnableState::OFF:
+            if (ev)
+            {
+                if (vx > 2.0 && command >= 0.0)
+                {
+                    enable_state = EnableState::ON;
+                    activation_timer = 0.0;
+                }
+            }
+            else
+            {
+                if (vx > 2.0)
+                {
+                    enable_state = EnableState::ON;
+                    activation_timer = 0.0;
+                }
+            }
+            break;
+
+        case EnableState::ON:
+            if (ev)
+            {
+                if (brake > 0.0)
+                {
+                    activation_timer += ts;
+                    if (activation_timer > 0.05)
+                    {
+                        enable_state = EnableState::OFF;
+                        activation_timer = 0.0;
+                    }
+                }
+                else
+                    activation_timer = 0.0;
+            }
+            else // dv
+            {
+                if (vx <= 2.0)
+                {
+                    activation_timer += ts;
+                    if (activation_timer > 0.05)
+                    {
+                        enable_state = EnableState::OFF;
+                        activation_timer = 0.0;
+                    }
+                }
+                else
+                    activation_timer = 0.0;
+            }
+            break;
+    }
+
+    return (enable_state == EnableState::ON);
 }
 
 void TorqueVectoring::allocateTorque()
@@ -421,7 +452,7 @@ void TorqueVectoring::rawTorque()
         double Trq_rear = Trq_m_max * command;
         double Trq_front;
         if (balance_front_rear && carmode != 9 && vx < 3.0)
-            Trq_front = 1.4 * std::min(Trq_rear * Fz_front / Fz_rear, Trq_m_max);
+            Trq_front = factor_grip * std::min(Trq_rear * Fz_front / Fz_rear, Trq_m_max);
         else
             Trq_front = Trq_m_max * command;
         Trq_m_ref[0] = Trq_m_ref[1] = Trq_front; // Front

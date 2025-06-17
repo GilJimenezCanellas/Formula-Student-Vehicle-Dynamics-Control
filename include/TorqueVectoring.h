@@ -44,14 +44,14 @@ public:
 
     // Parameters
     double freq, lr, lf, i, tr, tf, t, r, m, vp, tn, kp, ki, kw, ts, fc_yaw, alpha_r, fc_command, alpha_c, tunning,
-        brake_factor, w_ff, max_slope_command, Ku, max_slope_braking, alpha_fx, alpha_mz, q_fx, q_mz, r_fz;
+        brake_factor, w_ff, max_slope_command, Ku, max_slope_braking, alpha_fx, alpha_mz, q_fx, q_mz, r_fz, factor_grip;
     int n_motors, carmode = 0;
 
     // Variables
     double vx, yawrate_actual, yawrate_ref = 0.0, steering, throttle, brake, Fx_ref, Trq_r, Trq_l, Fz_right, Fz_left,
                                Fz_front, Fz_rear, Fz_total, Mz_ref, Mz_ff, Mz_fb, error, integral, Trq_r_max, Trq_l_max,
                                Mz_min, Mz_max, anti_windup_mz, command = 0.0, V_bat, intensity_target = 0.0, pressure_f,
-                               pressure_r, timer_reset = 0.0, timer_active = 0.0, Fx_actual, Mz_actual;
+                               pressure_r, Fx_actual, Mz_actual, activation_timer = 0.0;
     int exit_flag;
 
     // Limitations
@@ -97,5 +97,42 @@ public:
     void allocateTorque();
     void rawTorque();
     void rawRegen();
+    bool updateEnable();
+
+    enum class EnableState
+    {
+        OFF,
+        ON
+    };
+    
+    EnableState enable_state = EnableState::OFF;
+
+    inline void printMissingCallbacks() const
+    {
+        std::stringstream ss;
+        ss << "TORQUE VECTORING waiting for the following callbacks: ";
+        bool any_missing = false;
+
+        if (!kin_arrived)        { ss << "Kinematics, "; any_missing = true; }
+        if (!dyn_arrived)        { ss << "Dynamics, "; any_missing = true; }
+        if (!steering_arrived)   { ss << "Steering, "; any_missing = true; }
+        if (!battery_arrived)    { ss << "Battery, "; any_missing = true; }
+        if (!imu_arrived)     { ss << "IMU, "; any_missing = true; }
+
+        if (ev) {
+            if (!throttle_arrived)   { ss << "Throttle, "; any_missing = true; }
+            if (!brake_arrived)      { ss << "Brake, "; any_missing = true; }
+            if (ideal_curve && !pressures_arrived) {
+                ss << "Pressures, "; any_missing = true;
+            }
+        } else {
+            if (!as_commands_arrived) {
+                ss << "AS_Commands, "; any_missing = true;
+            }
+        }
+
+        if (any_missing)
+            ROS_WARN_STREAM(ss.str());
+    }
 };
 #endif
