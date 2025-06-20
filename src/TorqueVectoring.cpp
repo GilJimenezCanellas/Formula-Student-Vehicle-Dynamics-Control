@@ -267,6 +267,8 @@ void TorqueVectoring::yawRateControl()
     {
         Mz_fb = 0.0;
         Mz_ff = 0.0;
+	integral = 0.0;
+	anti_windup_mz = 0.0;
     }
 
     // Select the reference Mz
