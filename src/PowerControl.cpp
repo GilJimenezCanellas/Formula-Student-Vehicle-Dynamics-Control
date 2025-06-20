@@ -156,17 +156,33 @@ void PowerControl::distributeTorque()
     }
     if (distribute_power || !awd)
     {
-        Trq_m_ref[0] = front_torque / 2;
-        Trq_m_ref[1] = front_torque / 2;
-        Trq_m_ref[2] = rear_torque / 2;
-        Trq_m_ref[3] = rear_torque / 2;
+        // Trq_m_ref[0] = front_torque / 2.0;
+        // Trq_m_ref[1] = front_torque / 2.0;
+        // Trq_m_ref[2] = rear_torque / 2.0;
+        // Trq_m_ref[3] = rear_torque / 2.0;
+        double front_sum = Trq_tv[0] + Trq_tv[1];
+        if (Trq_m_total_sat < front_sum)
+        {
+            Trq_m_ref[0] = Trq_m_total_sat / 2.0;
+            Trq_m_ref[1] = Trq_m_total_sat / 2.0;
+            Trq_m_ref[2] = 0.0;
+            Trq_m_ref[3] = 0.0;
+        }
+        else
+        {
+            double leftover = Trq_m_total_sat - front_sum;
+            Trq_m_ref[0] = Trq_tv[0];
+            Trq_m_ref[1] = Trq_tv[1];
+            Trq_m_ref[2] = std::min(Trq_tv[2], leftover / 2.0);
+            Trq_m_ref[3] = std::min(Trq_tv[3], leftover / 2.0);
+        }
     }
     else // if (!distribute_power && awd)
     {
-        Trq_m_ref[0] = Trq_m_total_sat / 4;
-        Trq_m_ref[1] = Trq_m_total_sat / 4;
-        Trq_m_ref[2] = Trq_m_total_sat / 4;
-        Trq_m_ref[3] = Trq_m_total_sat / 4;
+        Trq_m_ref[0] = Trq_m_total_sat / 4.0;
+        Trq_m_ref[1] = Trq_m_total_sat / 4.0;
+        Trq_m_ref[2] = Trq_m_total_sat / 4.0;
+        Trq_m_ref[3] = Trq_m_total_sat / 4.0;
     }
 }
 
