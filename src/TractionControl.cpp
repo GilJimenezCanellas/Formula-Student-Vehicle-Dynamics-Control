@@ -249,7 +249,7 @@ void TractionControl::publish()
     msg.optSRRL = SR_w_ref[2];
     msg.optSRRR = SR_w_ref[3];
 
-    msg.enableTC = tc_enable_mode;
+    msg.enableTC = enable_control;
     msg.enableTorque = tc_enable_mode && trq_enable;
     msg.enableVelocity = tc_enable_mode && vel_enable;
 
