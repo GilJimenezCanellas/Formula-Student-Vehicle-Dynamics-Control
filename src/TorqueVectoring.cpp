@@ -162,7 +162,7 @@ void TorqueVectoring::safetyCommand()
         new_command = throttle;
 
     // Filter the command for DV mode
-    if (dv && alpha_c != 0.0)
+    if (alpha_c != 0.0)
         new_command = command + alpha_c * (new_command - command);
 
     // Limit the slope of the command
@@ -251,6 +251,7 @@ void TorqueVectoring::calculateYawRateRef()
         yawrate_ref = new_yawrate_ref;
     else
         yawrate_ref += alpha_r * (new_yawrate_ref - yawrate_ref);
+    // yawrate_ref -= 0.15;
 }
 
 void TorqueVectoring::yawRateControl()
@@ -289,7 +290,7 @@ bool TorqueVectoring::updateEnable()
         case EnableState::OFF:
             if (ev)
             {
-                if (vx > 2.0 && command >= 0.0)
+                if (vx > 5.0 && (steering > 0.1 || steering < -0.1)  && command >= 0.0)
                 {
                     enable_state = EnableState::ON;
                     activation_timer = 0.0;
@@ -297,7 +298,7 @@ bool TorqueVectoring::updateEnable()
             }
             else
             {
-                if (vx > 2.0)
+                if (vx > 5.0)
                 {
                     enable_state = EnableState::ON;
                     activation_timer = 0.0;
