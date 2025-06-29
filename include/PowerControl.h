@@ -10,6 +10,7 @@
 #include "ctrl_msgs/TractionControl.h"
 #include "ctrl_msgs/Master.h"
 #include "el_msgs/BatteryStatus.h"
+#include "shrd_msgs/CarMode.h"
 #include "shrd_msgs/MotorOutput.h"
 
 // General includes
@@ -30,6 +31,7 @@ public:
     ros::Subscriber battery_Sub;
     ros::Subscriber tv_Sub;
     ros::Subscriber master_Sub;
+    ros::Subscriber carmode_Sub;
 
     // Timers
     ros::Timer calculationTimer;
@@ -58,6 +60,7 @@ public:
     void dynamicCallback(const ctrl_msgs::Estimation::ConstPtr &msg);
     void batteryStatusCallback(const el_msgs::BatteryStatus::ConstPtr &msg);
     void tvCallback(const ctrl_msgs::TorqueVectoring::ConstPtr &msg);
+    void carModeCallback(const shrd_msgs::CarMode::ConstPtr& msg);
     // void tcCallback(const ctrl_msgs::TractionControl::ConstPtr &msg);
     void masterCallback(const ctrl_msgs::Master::ConstPtr &msg);
     void calculationTimerCallback(const ros::TimerEvent &event);

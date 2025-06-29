@@ -24,6 +24,7 @@ void PowerControl::setup(ros::NodeHandle *nh)
                                                         &PowerControl::batteryStatusCallback, this);
     tv_Sub = nh->subscribe<ctrl_msgs::TorqueVectoring>("/CTRL/TorqueVectoring", 10, &PowerControl::tvCallback, this);
     master_Sub = nh->subscribe<ctrl_msgs::Master>("/CTRL/Master", 10, &PowerControl::masterCallback, this);
+    carmode_Sub = nh->subscribe<shrd_msgs::CarMode>("/EL/Dashboard/CarMode", 10, &PowerControl::carModeCallback, this);
     PowerControl_Pub = nh->advertise<ctrl_msgs::PowerControl>("/CTRL/PowerControl", 10, true);
 
     ts = 1 / freq; // sample time
@@ -107,6 +108,31 @@ void PowerControl::masterCallback(const ctrl_msgs::Master::ConstPtr &msg)
     Trq_master[2] = msg->rearLeftTorque;
     Trq_master[3] = msg->rearRightTorque;
     Trq_total_master = Trq_master[0] + Trq_master[1] + Trq_master[2] + Trq_master[3];
+}
+
+void PowerControl::carModeCallback(const shrd_msgs::CarMode::ConstPtr &msg)
+{
+    // int mode = msg->carMode_;
+    // if (mode == 2 || mode == 3)
+    // {
+    //     max_power = 10000;
+    //     std::cout << "Max power: " << max_power << std::endl;
+    // }
+    // else if (mode == 4 || mode == 5)
+    // {
+    //     max_power = 20000;
+    //     std::cout << "Max power: " << max_power << std::endl;
+    // }
+    // else if (mode == 6 || mode == 7)
+    // {
+    //     max_power = 30000;
+    //     std::cout << "Max power: " << max_power << std::endl;
+    // }
+    // else if (mode == 8 || mode == 9)
+    // {
+    //     max_power = 40000;
+    //     std::cout << "Max power: " << max_power << std::endl;
+    // }
 }
 
 void PowerControl::enableControl()
