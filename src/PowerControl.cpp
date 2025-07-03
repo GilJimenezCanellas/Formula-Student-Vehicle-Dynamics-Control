@@ -116,22 +116,18 @@ void PowerControl::carModeCallback(const shrd_msgs::CarMode::ConstPtr &msg)
     // if (mode == 2 || mode == 3)
     // {
     //     max_power = 10000;
-    //     std::cout << "Max power: " << max_power << std::endl;
     // }
     // else if (mode == 4 || mode == 5)
     // {
     //     max_power = 20000;
-    //     std::cout << "Max power: " << max_power << std::endl;
     // }
     // else if (mode == 6 || mode == 7)
     // {
     //     max_power = 30000;
-    //     std::cout << "Max power: " << max_power << std::endl;
     // }
     // else if (mode == 8 || mode == 9)
     // {
     //     max_power = 40000;
-    //     std::cout << "Max power: " << max_power << std::endl;
     // }
 }
 
@@ -139,7 +135,7 @@ void PowerControl::enableControl()
 {
     if (P_bat / power_target > 0.8 && command > 0.0 && !enable_control)
         enable_control = true;
-    else if (/*P_bat / power_target <= 0.5*/ command < 0.0 && enable_control)
+    else if (/*P_bat / power_target <= 0.5*/ command <= 0.0 && enable_control)
         enable_control = false;
 }
 
@@ -187,7 +183,7 @@ void PowerControl::distributeTorque()
         // Trq_m_ref[2] = rear_torque / 2.0;
         // Trq_m_ref[3] = rear_torque / 2.0;
         double front_sum = Trq_tv[0] + Trq_tv[1];
-        if (Trq_m_total_sat < front_sum)
+        if (std::fabs(Trq_m_total_sat) < front_sum)
         {
             Trq_m_ref[0] = Trq_m_total_sat / 2.0;
             Trq_m_ref[1] = Trq_m_total_sat / 2.0;
@@ -196,11 +192,11 @@ void PowerControl::distributeTorque()
         }
         else
         {
-            double leftover = Trq_m_total_sat - front_sum;
-            Trq_m_ref[0] = Trq_tv[0];
-            Trq_m_ref[1] = Trq_tv[1];
-            Trq_m_ref[2] = std::min(Trq_tv[2], leftover / 2.0);
-            Trq_m_ref[3] = std::min(Trq_tv[3], leftover / 2.0);
+            double leftover = std::fabs(Trq_m_total_sat) - front_sum;
+            Trq_m_ref[0] = -Trq_tv[0];
+            Trq_m_ref[1] = -Trq_tv[1];
+            Trq_m_ref[2] = std::max(-Trq_tv[2], -leftover / 2.0);
+            Trq_m_ref[3] = std::max(-Trq_tv[3], -leftover / 2.0);
         }
     }
     else // if (!distribute_power && awd)
