@@ -24,7 +24,7 @@ void CtrlMaster::setup(ros::NodeHandle *nh)
     nh->param<double>("/CTRL/freq/CtrlMaster", freq, 100.0);
     nh->param<double>("/CTRL/vhcl/i", i, 9.05);
     nh->param<double>("/CTRL/vhcl/WheelRadius", r, 0.2032);
-    nh->param<double>("/CTRL/safety/Gas", safety_gas, 0.1);
+    nh->param<double>("/CTRL/safety/Gas", safety_gas, 0.3);
     nh->param<double>("/CTRL/safety/Brake", safety_brake, 20.0);
     nh->param<double>("/CTRL/safety/TempBatWarning", temp_bat_warning, 55.0);
     nh->param<double>("/CTRL/safety/TempBatLimit", temp_bat_limit, 60.0);
