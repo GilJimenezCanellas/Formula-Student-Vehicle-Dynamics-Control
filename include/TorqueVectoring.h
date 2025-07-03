@@ -51,7 +51,7 @@ public:
     double vx, yawrate_actual, yawrate_ref = 0.0, steering, throttle, brake, Fx_ref, Trq_r, Trq_l, Fz_right, Fz_left,
                                Fz_front, Fz_rear, Fz_total, Mz_ref, Mz_ff, Mz_fb, error, integral, Trq_r_max, Trq_l_max,
                                Mz_min, Mz_max, anti_windup_mz, command = 0.0, V_bat, intensity_target = 0.0, pressure_f,
-                               pressure_r, Fx_actual, Mz_actual, activation_timer = 0.0;
+                               pressure_r, Fx_actual, Mz_actual, activation_timer = 0.0, as_yawrate_ref = 0.0;
     int exit_flag;
 
     // Limitations

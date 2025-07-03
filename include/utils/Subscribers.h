@@ -4,6 +4,7 @@
 #include "ros/ros.h"
 
 #include "as_msgs/CarCommands.h"
+#include "as_msgs/Float32Stamped.h"
 #include "ctrl_msgs/Estimation.h"
 #include "ctrl_msgs/ModeParameters.h"
 #include "ctrl_msgs/PowerControl.h"
@@ -41,6 +42,7 @@ public:
     void rbCallback(const ctrl_msgs::RegenerativeBrake::ConstPtr& msg);
     void carModeCallback(const shrd_msgs::CarMode::ConstPtr& msg);
     void R2DCallback(const el_msgs::Enable::ConstPtr& msg);
+    void asYawrateCallback(const as_msgs::Float32Stamped::ConstPtr& msg);
 
 private:
     TorqueVectoring* tv; // Pointer to access and modify TorqueVectoring members
@@ -61,6 +63,7 @@ private:
     ros::Subscriber rb_Sub;
     ros::Subscriber carmode_Sub;
     ros::Subscriber R2D_subscriber;
+    ros::Subscriber AS_yawrate_Sub;
 
     double brake_min, brake_max, throttle_min, throttle_max;
 

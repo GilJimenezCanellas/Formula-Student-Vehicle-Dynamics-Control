@@ -231,19 +231,26 @@ void TorqueVectoring::forceRef()
 void TorqueVectoring::calculateYawRateRef()
 {
     double new_yawrate_ref;
-    double steering_sat = std::clamp(steering, -0.4, 0.4);
-    double vx_sat = std::clamp(vx, 1.0, 20.0);
-
-    if (tuning >= 1 && tuning <= 3)
+    if (ev)
     {
-        int idx = tuning - 1;
-        new_yawrate_ref = yaw_rate_luts[idx]->compute(vx_sat, steering_sat);
-        Mz_ff = Mz_ff_luts[idx]->compute(vx_sat, steering_sat);
+        double steering_sat = std::clamp(steering, -0.4, 0.4);
+        double vx_sat = std::clamp(vx, 1.0, 20.0);
+        if (tuning >= 1 && tuning <= 3)
+        {
+            int idx = tuning - 1;
+            new_yawrate_ref = yaw_rate_luts[idx]->compute(vx_sat, steering_sat);
+            Mz_ff = Mz_ff_luts[idx]->compute(vx_sat, steering_sat);
+        }
+        else
+        {
+            // new_yawrate_ref = (vx * tan(steering) * cos(atan((lr * tan(steering)) / (lf + lr)))) / (lf + lr);
+            new_yawrate_ref = vx_sat * steering_sat / ((1 + Ku * vx_sat * vx_sat) * (lf + lr));
+            Mz_ff = 0.0;
+        }
     }
     else
     {
-        // new_yawrate_ref = (vx * tan(steering) * cos(atan((lr * tan(steering)) / (lf + lr)))) / (lf + lr);
-        new_yawrate_ref = vx_sat * steering_sat / ((1 + Ku * vx_sat * vx_sat) * (lf + lr));
+        new_yawrate_ref = as_yawrate_ref;
         Mz_ff = 0.0;
     }
 
@@ -251,7 +258,6 @@ void TorqueVectoring::calculateYawRateRef()
         yawrate_ref = new_yawrate_ref;
     else
         yawrate_ref += alpha_r * (new_yawrate_ref - yawrate_ref);
-    // yawrate_ref -= 0.15;
 }
 
 void TorqueVectoring::yawRateControl()
@@ -268,8 +274,8 @@ void TorqueVectoring::yawRateControl()
     {
         Mz_fb = 0.0;
         Mz_ff = 0.0;
-	integral = 0.0;
-	anti_windup_mz = 0.0;
+	    integral = 0.0;
+	    anti_windup_mz = 0.0;
     }
 
     // Select the reference Mz
@@ -296,7 +302,7 @@ bool TorqueVectoring::updateEnable()
                     activation_timer = 0.0;
                 }
             }
-            else
+            else // dv
             {
                 if (vx > 5.0)
                 {
@@ -346,8 +352,16 @@ void TorqueVectoring::allocateTorque()
     if (awd)
     {
         // Calculate state and actuator effort weights
-        alpha_fx = q_fx * std::pow((std::fabs(steering) + 1), -8);
-        alpha_mz = q_mz * tanh(std::fabs(steering));
+        if (ev)
+        {
+            alpha_fx = q_fx * std::pow((std::fabs(steering) + 1), -8);
+            alpha_mz = q_mz * tanh(std::fabs(steering));
+        }
+        else
+        {
+            alpha_fx = q_fx + 10.0;
+            alpha_mz = q_mz * 0.05;
+        }
 
         Eigen::Vector4d diag_weights;
         diag_weights << r_fz * Fz_w_actual[2] / Fz_left, r_fz * Fz_w_actual[3] / Fz_right,
@@ -454,7 +468,7 @@ void TorqueVectoring::rawTorque()
     {
         double Trq_rear = Trq_m_max * command;
         double Trq_front;
-        if (balance_front_rear && carmode != 9 && vx < 3.0)
+        if (balance_front_rear && vx < 4.0)
             Trq_front = factor_grip * std::min(Trq_rear * Fz_front / Fz_rear, Trq_m_max);
         else
             Trq_front = Trq_m_max * command;
