@@ -174,7 +174,7 @@ public:
 
         if (ev) {
             if (!throttle_arrived) { ss << "Throttle, "; any_missing = true; }
-            if (!brake_arrived)    { ss << "Brake, "; any_missing = true; }
+            // if (!brake_arrived)    { ss << "Brake, "; any_missing = true; }
         } else {
             if (!as_commands_arrived) { ss << "AS_Commands, "; any_missing = true; }
         }

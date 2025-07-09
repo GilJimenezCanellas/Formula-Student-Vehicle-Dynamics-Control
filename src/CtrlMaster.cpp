@@ -84,10 +84,10 @@ void CtrlMaster::modeCallback(const ctrl_msgs::ModeParameters::ConstPtr &msg)
     Trq_m_max_regen = msg->desiredMaximumRegenTorque / (n_motors * i); // Motor Regen Torque max (Nm)
     if (!callbacks_arrived)
     {
-        bool essential_callbacks = tc_arrived && rb_arrived && pc_arrived && tv_arrived && battery_arrived && soc_arrived;
+        bool essential_callbacks = tc_arrived && rb_arrived && pc_arrived && tv_arrived && soc_arrived;
         bool motor_callbacks = (!awd || (fl_arrived && fr_arrived)) && rl_arrived && rr_arrived;
         if (ev)
-            callbacks_arrived = essential_callbacks && throttle_arrived && brake_arrived && motor_callbacks;
+            callbacks_arrived = essential_callbacks && throttle_arrived && motor_callbacks;
         else
             callbacks_arrived = essential_callbacks && as_commands_arrived && motor_callbacks;
         if (!callbacks_arrived)
