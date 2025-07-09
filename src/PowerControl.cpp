@@ -112,23 +112,23 @@ void PowerControl::masterCallback(const ctrl_msgs::Master::ConstPtr &msg)
 
 void PowerControl::carModeCallback(const shrd_msgs::CarMode::ConstPtr &msg)
 {
-    // int mode = msg->carMode_;
-    // if (mode == 2 || mode == 3)
-    // {
-    //     max_power = 10000;
-    // }
-    // else if (mode == 4 || mode == 5)
-    // {
-    //     max_power = 20000;
-    // }
-    // else if (mode == 6 || mode == 7)
-    // {
-    //     max_power = 30000;
-    // }
-    // else if (mode == 8 || mode == 9)
-    // {
-    //     max_power = 40000;
-    // }
+    int mode = msg->carMode_;
+    if (mode == 2 || mode == 3)
+    {
+        max_power = 10000;
+    }
+    else if (mode == 4 || mode == 5)
+    {
+        max_power = 20000;
+    }
+    else if (mode == 6 || mode == 7)
+    {
+        max_power = 20000;
+    }
+    else if (mode == 8 || mode == 9)
+    {
+        max_power = 30000;
+    }
 }
 
 void PowerControl::enableControl()
