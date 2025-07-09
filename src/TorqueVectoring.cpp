@@ -24,7 +24,7 @@ void TorqueVectoring::setup(ros::NodeHandle *nh)
     nh->param<bool>("/CTRL/AWD", awd, true);
     nh->param<bool>("/CTRL/dv_mode", dv, false);
     nh->param<bool>("/CTRL/TV/BrakeVectoring", brake_vectoring, false);
-    nh->param<bool>("/CTRL/TV/IdealCurve", ideal_curve, false);
+    nh->param<bool>("/CTRL/TV/IdealCurve", ideal_curve_param, false);
     nh->param<bool>("/CTRL/TV/BalanceFrontRear", balance_front_rear, false);
     nh->param<bool>("/CTRL/TV/FeedbackOn", feedback_on, true);
     nh->param<bool>("/CTRL/TV/FeedforwardOn", feedforward_on, true);
@@ -124,24 +124,28 @@ void TorqueVectoring::calculationTimerCallback(const ros::TimerEvent &event)
     }
     auto tac = std::chrono::system_clock::now();
     std::chrono::duration<double> elapsed_seconds = tac - tic;
-    std::cout << "Elapsed time: " << elapsed_seconds.count() * 1000 << " ms" << std::endl;
+    // std::cout << "Elapsed time: " << elapsed_seconds.count() * 1000 << " ms" << std::endl;
     publish();
 }
 
 void TorqueVectoring::modeCallback(const ctrl_msgs::ModeParameters::ConstPtr &msg)
 {
-    enable_tv = msg->TVEnableMode;
-    enable_rb = msg->RBEnableMode;
+    bool tv_need_callbacks = kin_arrived && dyn_arrived && steering_arrived && imu_arrived;
+    enable_tv = msg->TVEnableMode && tv_need_callbacks;
+    enable_rb = msg->RBEnableMode && brake_arrived;
     Trq_m_max = msg->setpointTorque;                                   // Motor Torque max (Nm)
     Trq_m_max_regen = msg->desiredMaximumRegenTorque / (n_motors * i); // Motor Regen Torque max (Nm)
+
+    // Enable ideal curve if pressures have arrived and the parameter is set
+    if (enable_rb && ideal_curve_param && pressures_arrived && !ideal_curve)
+        ideal_curve = true;
+
     if (!callbacks_arrived)
     {
-        bool common_callbacks = kin_arrived && dyn_arrived && steering_arrived && battery_arrived && imu_arrived;
-        bool pressure_callback = (!(ev && ideal_curve)) || pressures_arrived; // only if we want to brake with ideal curve in ev
         if (ev)
-            callbacks_arrived = common_callbacks && throttle_arrived && brake_arrived && pressure_callback;
+            callbacks_arrived = throttle_arrived;
         else
-            callbacks_arrived = common_callbacks && as_commands_arrived;
+            callbacks_arrived = as_commands_arrived;
         if (!callbacks_arrived)
             printMissingCallbacks();
     }
