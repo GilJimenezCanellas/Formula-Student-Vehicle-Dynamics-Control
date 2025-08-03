@@ -20,6 +20,8 @@ TorqueVectoring::TorqueVectoring()
 
 void TorqueVectoring::setup(ros::NodeHandle *nh)
 {
+    double m_ev, m_dv;
+
     // Load parameters
     nh->param<bool>("/CTRL/AWD", awd, true);
     nh->param<bool>("/CTRL/dv_mode", dv, false);
@@ -36,7 +38,8 @@ void TorqueVectoring::setup(ros::NodeHandle *nh)
     nh->param<double>("/CTRL/vhcl/i", i, 9.05);
     nh->param<double>("/CTRL/vhcl/tr", tr, 1.15);
     nh->param<double>("/CTRL/vhcl/tf", tf, 1.2);
-    nh->param<double>("/CTRL/vhcl/m_ev", m, 300);
+    nh->param<double>("/CTRL/vhcl/m_ev", m_ev, 300);
+    nh->param<double>("/CTRL/vhcl/m_dv", m_dv, 220);
     nh->param<double>("/CTRL/vhcl/WheelRadius", r, 0.2032);
     nh->param<double>("/CTRL/TV/vp", vp, 1.0);
     nh->param<double>("/CTRL/TV/tn", tn, 1.0);
@@ -64,6 +67,7 @@ void TorqueVectoring::setup(ros::NodeHandle *nh)
     n_motors = (awd) ? 4 : 2; // number of motors
     ev = !dv;                 // EV or DV mode
     t = (tr + tf) / 2;        // track width
+    m = (dv) ? m_dv : m_ev;
 
     // PI controller gains
     kp = vp;
@@ -132,7 +136,7 @@ void TorqueVectoring::modeCallback(const ctrl_msgs::ModeParameters::ConstPtr &ms
 {
     bool tv_need_callbacks = kin_arrived && dyn_arrived && steering_arrived && imu_arrived;
     enable_tv = msg->TVEnableMode && tv_need_callbacks;
-    enable_rb = msg->RBEnableMode && brake_arrived;
+    enable_rb = msg->RBEnableMode && (brake_arrived || dv);
     Trq_m_max = msg->setpointTorque;                                   // Motor Torque max (Nm)
     Trq_m_max_regen = msg->desiredMaximumRegenTorque / (n_motors * i); // Motor Regen Torque max (Nm)
 
@@ -291,6 +295,11 @@ void TorqueVectoring::yawRateControl()
         Mz_ref = Mz_ff;
     else
         Mz_ref = 0.0;
+
+   if (command < 0)
+   {
+       Mz_ref = Mz_ref * 0.3;
+   }
 }
 
 bool TorqueVectoring::updateEnable()
@@ -356,21 +365,30 @@ void TorqueVectoring::allocateTorque()
     if (awd)
     {
         // Calculate state and actuator effort weights
-        if (ev)
-        {
+        //if (ev)
+        //{
             alpha_fx = q_fx * std::pow((std::fabs(steering) + 1), -8);
             alpha_mz = q_mz * tanh(std::fabs(steering));
-        }
-        else
-        {
-            alpha_fx = q_fx + 10.0;
-            alpha_mz = q_mz * 0.05;
-        }
+        //}
+        //else
+        //{
+        //    alpha_fx = q_fx + 10.0;
+        //    alpha_mz = q_mz * 0.05;
+        //}
 
         Eigen::Vector4d diag_weights;
-        diag_weights << r_fz * Fz_w_actual[2] / Fz_left, r_fz * Fz_w_actual[3] / Fz_right,
-            r_fz * Fz_w_actual[0] / Fz_left, r_fz * Fz_w_actual[1] / Fz_right;
-
+        if (ev)
+	    {
+	        diag_weights << r_fz * Fz_w_actual[2] / Fz_left, r_fz * Fz_w_actual[3] / Fz_right,
+                    r_fz * Fz_w_actual[0] / Fz_left, r_fz * Fz_w_actual[1] / Fz_right;
+	    }
+	    else
+	    {
+            if (command >= 0)
+                diag_weights << r_fz * 0.7, r_fz * 0.7, r_fz * 0.3, r_fz * 0.3;
+            else
+                diag_weights << r_fz * 0.3, r_fz * 0.3, r_fz * 0.7, r_fz * 0.7;
+	    }
         Eigen::Matrix4d r_weights = diag_weights.asDiagonal();
 
         // Build matrices
