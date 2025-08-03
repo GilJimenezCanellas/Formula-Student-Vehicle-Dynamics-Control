@@ -73,7 +73,7 @@ void Subscribers::brakeCallback(const shrd_msgs::Pressures::ConstPtr &msg)
 {
     if (ctrl->ev)
     {
-        ctrl->brake = msg->BSEFront.SensorValue * 1e5;
+        ctrl->brake = msg->BSEFront.SensorValue;
         markArrival(ctrl->brake_arrived);
     }
 }
