@@ -118,7 +118,7 @@ public:
     int n_motors;
 
     // Variables
-    double throttle, command, plausability = 1, temp_factor_bat, T_bat, SoC, brake, SoC_factor;
+    double throttle, command, plausability = 1, temp_factor_bat, T_bat, SoC, brake = 0.0, SoC_factor;
     uint32_t status_lim, last_status_lim = 0, prev_status_lim_tc = 0;
 
     // Limitations
