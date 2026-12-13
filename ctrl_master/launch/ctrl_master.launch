@@ -1,0 +1,7 @@
+<launch> 
+    <param name="ctrl_master/Path" value="$(find ctrl_master)" />
+
+    <node pkg="ctrl_master" type="ctrl_master" name="ctrl_master" output="screen">
+    </node>
+
+</launch>
