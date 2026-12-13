@@ -1,0 +1,7 @@
+<launch> 
+    <param name="torque_vectoring/Path" value="$(find torque_vectoring)" />
+
+    <node pkg="torque_vectoring" type="torque_vectoring" name="torque_vectoring" output="screen">
+    </node>
+
+</launch>
