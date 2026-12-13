@@ -112,36 +112,6 @@ Measured behavior of the battery power-limiting controller:
 
 ![Power control performance](docs/images/power-control-performance.png)
 
-## Building
-
-The code targets **ROS 1/catkin** and **C++17**. A compatible catkin workspace must also provide:
-
-- the team-specific `ctrl_msgs`, `shrd_msgs`, `el_msgs`, and `as_msgs` packages;
-- `roscpp`, `rospy`, `std_msgs`, `sensor_msgs`, and `roslib` as required by each package;
-- Eigen3 and CasADi;
-- `osqp-cpp` for `torque_vectoring` (the original CMake file expects it at `$HOME/osqp-cpp`);
-- the original `/CTRL/...` ROS parameters and the rest of the vehicle interface.
-
-With those dependencies available, place or clone this repository's five package directories under a catkin workspace's `src/` directory, then run `catkin_make` (or your workspace's equivalent build command) from the workspace root.
-
-The repository cannot be built in isolation because the custom message definitions and complete vehicle configuration are not part of this archive.
-
-## History
-
-The five controllers originally lived in separate Git repositories. Their active development histories were merged into this monorepo without squashing:
-
-- `ctrl_master`: `master`
-- `power_control`: `master`
-- `regenerative_control`: `master`
-- `torque_vectoring`: `dev/solver`
-- `traction_control`: `master`
-
-Use `git log --graph --all` to inspect the preserved ancestry. The import commits only place each history under its current top-level directory; original commits still show their original repository-relative paths.
-
 ## Acknowledgements
 
 Developed as part of the BCN eMotorsport Formula Student project. The code and results are published as an engineering archive of the vehicle dynamics control work.
-
-## License
-
-No open-source license has been selected yet. Until a license file is added, copyright remains with the respective authors and the code should be treated as **all rights reserved**.
