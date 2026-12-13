@@ -1,0 +1,10 @@
+<launch> 
+    <param name="power_control/Path" value="$(find power_control)" />
+
+    <node pkg="power_control" type="power_control" name="power_control" output="screen">
+    </node>
+
+</launch>
+
+
+
