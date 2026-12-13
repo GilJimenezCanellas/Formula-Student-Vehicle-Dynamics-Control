@@ -1,0 +1,7 @@
+<launch> 
+    <param name="traction_control/Path" value="$(find traction_control)" />
+
+    <node pkg="traction_control" type="traction_control" name="traction_control" output="screen">
+    </node>
+
+</launch>
