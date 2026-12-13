@@ -1,6 +1,8 @@
 # BCN eMotorsport Vehicle Dynamics Control
 
-Vehicle dynamics control software developed for a BCN eMotorsport Formula Student electric car. The repository collects five ROS 1 C++ nodes that turn driver or autonomous commands into safe per-wheel motor targets:
+Vehicle dynamics control software developed for a BCN eMotorsport Formula Student electric car and used during the **2025 Formula Student competitions**. The repository collects five ROS 1 C++ nodes that turn driver or autonomous commands into safe per-wheel motor targets.
+
+This system forms the **lower control layer** of the vehicle. It sits between the driver or autonomous-driving stack and the four motor inverters, providing the same torque allocation, traction, power, regenerative-braking, and safety functions in both manual driving and autonomous mode:
 
 - **Torque Vectoring** generates the baseline longitudinal-force demand and yaw-moment correction, then allocates torque across the four wheels.
 - **Traction Control** limits wheel speed and drive torque to regulate longitudinal slip.
@@ -34,7 +36,7 @@ driver / autonomous command + state estimation + vehicle feedback
                     four inverter commands
 ```
 
-The nodes exchange `ctrl_msgs` messages and also consume vehicle data from `shrd_msgs`, `el_msgs`, `as_msgs`, and standard ROS message packages. Most control loops run from ROS timers at configurable frequencies (100 Hz by default).
+The nodes exchange `ctrl_msgs` messages and also consume vehicle data from `shrd_msgs`, `el_msgs`, `as_msgs`, and standard ROS message packages. Manual driving supplies pedal and steering inputs, while autonomous mode supplies commands from the autonomous-driving stack; both paths converge on this shared lower control layer. Most control loops run from ROS timers at configurable frequencies (100 Hz by default).
 
 ## Repository contents
 
