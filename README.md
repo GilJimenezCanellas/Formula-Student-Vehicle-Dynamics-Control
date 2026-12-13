@@ -90,8 +90,6 @@ Limits battery charging current during regenerative braking. It builds a speed-d
 - `data/slip_controller/` — longitudinal tire-force, vertical-load, stiffness, and slip-ratio lookup vectors from controller development.
 - `launch/rb.launch` — ROS launch definition for the node.
 
-Machine-specific `.vscode/` settings were omitted from the public-facing tree because they only contained local absolute paths. They remain visible in the preserved historical commits.
-
 ## Selected results
 
 ### Regenerative braking
